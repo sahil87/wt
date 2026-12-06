@@ -123,6 +123,35 @@ func Warn(format string, args ...any) {
 // ExitWithError prints a structured error and exits with the given code.
 func ExitWithError(code int, what, why, fix string) {
 	PrintError(what, why, fix)
+	Exit(code)
+}
+
+// beforeExit runs before Exit ends the process. main sets it once, before any
+// command runs.
+var beforeExit func()
+
+// BeforeExit registers fn to run before Exit ends the process, replacing any
+// earlier registration. os.Exit skips deferred functions, so work that must
+// finish before the process ends is registered here instead of deferred.
+func BeforeExit(fn func()) {
+	beforeExit = fn
+}
+
+// Exit runs the function registered with BeforeExit, then ends the process
+// with code. Every exit a command takes on its own goroutine goes through it —
+// never a bare os.Exit — so the registered function runs on each of them.
+func Exit(code int) {
+	if beforeExit != nil {
+		beforeExit()
+	}
+	os.Exit(code)
+}
+
+// ExitNow ends the process with code at once, without running the function
+// registered with BeforeExit. It is for an exit taken on another goroutine
+// while the command is still running — the SIGINT/SIGTERM handlers — where
+// any wait would let the command go on changing things after the interrupt.
+func ExitNow(code int) {
 	os.Exit(code)
 }
 

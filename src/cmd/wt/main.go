@@ -12,6 +12,12 @@ import (
 var version = "dev"
 
 func main() {
+	os.Exit(withPing(version, os.Args[1:], execute))
+}
+
+// execute builds the command tree, runs the invocation, and returns the
+// process exit code.
+func execute() int {
 	root := &cobra.Command{
 		Use:   "wt",
 		Short: "Git worktree management — create, list, open, delete worktrees",
@@ -43,6 +49,7 @@ Shell wrapper (recommended):
 
 	if err := root.Execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", err)
-		os.Exit(wt.ExitGeneralError)
+		return wt.ExitGeneralError
 	}
+	return wt.ExitSuccess
 }

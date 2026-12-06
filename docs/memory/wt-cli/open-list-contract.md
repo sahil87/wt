@@ -38,6 +38,11 @@ directory — external servers invoke it from arbitrary locations). Detection
 MUST be the single `wt.BuildAvailableApps()` call the interactive menu and
 `-a` resolution use — there is no second detection path.
 
+`wt open --list --json` is excluded from usage telemetry. The exclusion
+matches the literal `--list` and `--json` arguments in either order before
+`--`. The plain `wt open --list` table is eligible for the usage ping.
+See the [telemetry ping contract](/wt-cli/telemetry-ping-contract.md).
+
 #### Scenario: list from a non-git directory
 - **GIVEN** a non-git working directory (e.g. a fresh temp dir)
 - **WHEN** the user runs `wt open --list`

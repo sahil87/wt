@@ -102,7 +102,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				if jsonOut {
 					printFailure(code, what, nil)
 				}
-				os.Exit(code)
+				wt.Exit(code)
 			}
 
 			// --json implies --non-interactive and defaults --open to skip; an
@@ -317,7 +317,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 					fmt.Println()
 				}
 				rb.Execute()
-				os.Exit(130)
+				wt.ExitNow(130)
 			}()
 			defer func() {
 				rb.Execute()
@@ -654,7 +654,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				if jsonOut {
 					printFailure(wt.ExitInitFailed, wt.InitFailureMessage(initErr), &receipt)
 				}
-				os.Exit(wt.ExitInitFailed)
+				wt.Exit(wt.ExitInitFailed)
 			}
 
 			// Setup

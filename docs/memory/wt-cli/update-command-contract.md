@@ -46,12 +46,12 @@ The brew-metadata-refresh flag implements a **cross-toolkit contract** shared ac
 - The `out` and `errOut` writers receive ONLY the wrapper messages this package emits (`Current version:`, `Checking for updates...`, `Already up to date`, `Updating ... → ...`, `Updated to ...`, and error hints). Subprocess stdout/stderr is intentionally NOT routed through them.
 - Setting either `--skip-brew-update` or `--no-brew-update` changes none of this routing.
 
-### Brew-not-found detection is preserved (one call later)
+### Brew-not-found detection and exit
 
 - In the default path, `brew update` is the first brew invocation, so it is the one that surfaces `exec.ErrNotFound` and maps it to the `ErrBrewNotFound` sentinel.
-- When the flag (either `--skip-brew-update` or `--no-brew-update`) elides that call, the NEXT brew invocation (`brew info` inside `brewLatestVersion`) surfaces `exec.ErrNotFound` and maps it via the IDENTICAL `errors.Is(err, exec.ErrNotFound)` → `ErrBrewNotFound` handling. No new handling is added — the detection just shifts one call later.
+- With either skip flag, `brew info` inside `brewLatestVersion` is the first brew call. It maps `exec.ErrNotFound` to `ErrBrewNotFound` just as `brew update` does.
 - `ErrBrewNotFound` is an exported sentinel (`var ErrBrewNotFound = errors.New("brew not found on PATH")`). `update.Run` prints exactly one `wt update: brew not found on PATH.` line to `errOut`, then returns the sentinel.
-- The cobra wrapper in `cmd/wt/update.go` detects the sentinel via `errors.Is(err, update.ErrBrewNotFound)` and calls `os.Exit(wt.ExitGeneralError)` directly — bypassing both cobra's automatic error print and `main.go`'s error formatter so stderr contains EXACTLY one "brew not found" line (the single-line stderr contract). Per constitution Principle III, this is a typed exit, not an ad-hoc integer.
+- The Cobra wrapper in `src/cmd/wt/update.go` detects the sentinel with `errors.Is(err, update.ErrBrewNotFound)` and calls `wt.Exit(wt.ExitGeneralError)`. This skips the root error formatter, leaving exactly the one diagnostic from `update.Run` on stderr. The shared sender classifies `wt update` as housekeeping. See the [telemetry ping contract](/wt-cli/telemetry-ping-contract.md).
 
 ### Brew-handling safety — no code path can SIGKILL brew
 

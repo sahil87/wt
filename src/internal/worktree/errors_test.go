@@ -427,3 +427,49 @@ func TestExitCodes(t *testing.T) {
 		t.Errorf("ExitInitFailed = %d, want 7", ExitInitFailed)
 	}
 }
+
+// exitChildEnv makes TestExit_BeforeExitHook the child process; its value
+// names the exit function the child calls.
+const exitChildEnv = "WT_TEST_EXIT_CHILD"
+
+// exitHookMarker is what the child's BeforeExit function prints.
+const exitHookMarker = "before-exit ran"
+
+// TestExit_BeforeExitHook pins the two exit functions against a real process
+// exit, which is the only way to observe them: Exit runs the registered
+// function and then exits with the code; ExitNow exits with the code without
+// running it.
+func TestExit_BeforeExitHook(t *testing.T) {
+	const viaExit, viaExitNow = "exit", "now"
+
+	if mode := os.Getenv(exitChildEnv); mode != "" {
+		BeforeExit(func() { fmt.Println(exitHookMarker) })
+		if mode == viaExitNow {
+			ExitNow(ExitInitFailed)
+		}
+		Exit(ExitInitFailed)
+	}
+
+	cases := []struct {
+		mode     string
+		wantHook bool
+	}{
+		{viaExit, true},
+		{viaExitNow, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.mode, func(t *testing.T) {
+			child := exec.Command(os.Args[0], "-test.run=^TestExit_BeforeExitHook$")
+			child.Env = append(os.Environ(), exitChildEnv+"="+tc.mode)
+			out, err := child.Output()
+
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != ExitInitFailed {
+				t.Fatalf("child ended with %v, want exit code %d\nstdout:\n%s", err, ExitInitFailed, out)
+			}
+			if got := strings.Contains(string(out), exitHookMarker); got != tc.wantHook {
+				t.Errorf("BeforeExit function ran = %v, want %v\nstdout:\n%s", got, tc.wantHook, out)
+			}
+		})
+	}
+}

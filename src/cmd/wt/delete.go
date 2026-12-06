@@ -74,7 +74,7 @@ only the mutations are suppressed.`,
 				<-sigCh
 				fmt.Fprintln(os.Stderr)
 				rb.Execute()
-				os.Exit(130)
+				wt.ExitNow(130)
 			}()
 
 			stashMode := ""
@@ -336,7 +336,7 @@ func handleDeleteByName(session *wt.MenuSession, name string, nonInteractive boo
 			fmt.Sprintf("Worktree '%s' not found", name),
 			"No worktree with that name exists",
 			"Use 'wt list' to see available worktrees")
-		os.Exit(wt.ExitGeneralError)
+		wt.Exit(wt.ExitGeneralError)
 	}
 
 	fmt.Fprintf(os.Stderr, "Worktree: %s%s%s\n", wt.ColorBold, name, wt.ColorReset)
@@ -448,7 +448,7 @@ func handleDeleteMultiple(session *wt.MenuSession, names []string, nonInteractiv
 				"No worktree with that name exists",
 				"Use 'wt list' to see available worktrees")
 		}
-		os.Exit(wt.ExitGeneralError)
+		wt.Exit(wt.ExitGeneralError)
 	}
 
 	// Display summary
@@ -817,7 +817,7 @@ func handleUncommittedChanges(session *wt.MenuSession, wtName, stashMode string,
 		fmt.Fprintln(os.Stderr, "Discarding changes...")
 	case 0:
 		fmt.Fprintln(os.Stderr, "Cancelled.")
-		os.Exit(wt.ExitSuccess)
+		wt.Exit(wt.ExitSuccess)
 	}
 	return nil
 }
@@ -862,7 +862,7 @@ func handleUnpushedCommits(session *wt.MenuSession, branch string, nonInteractiv
 	}
 	if choice == 0 {
 		fmt.Fprintln(os.Stderr, "Cancelled.")
-		os.Exit(wt.ExitSuccess)
+		wt.Exit(wt.ExitSuccess)
 	}
 	return nil
 }
