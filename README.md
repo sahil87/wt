@@ -166,3 +166,19 @@ detected app, or `7` to copy the absolute path to your clipboard.
 - **`wt open` can't `cd` without the shell wrapper.** A child process can't change its parent shell's directory — that's a Unix constraint, not a wt bug. `eval "$(wt shell-init zsh)"` (or `bash`) installs a shell function that wraps the binary so the "Open here" menu option actually works.
 - **The `wt create` positional never checks out an existing branch.** Naming a branch that already exists (locally or on the remote) is an error (exit 2) — checkout of an existing branch is an explicit opt-in via `--checkout <branch>`. `--reuse` cannot be combined with `--base` or `--fetch` (exit 2).
 - **Worktrees survive `cd` into deleted directories.** If you delete a worktree from outside (`rm -rf`), run `git worktree prune` in the main repo to clean up git's bookkeeping.
+
+## Telemetry
+
+A released `wt` sends one anonymous ping on each UTC day you use it: the tool
+name (`wt`), its version, the machine's OS and CPU type, how it was installed,
+and a random ID shared by the HexoKit tools on that machine. No names, paths,
+commands, or content. Nothing is sent from a development build, in CI, or
+until 24 hours after a one-time notice has been shown on the machine, and
+`wt shell-init`, `wt update`, `wt skill`, `--help`, and `--version` never
+count as use.
+
+Turn it off with `shll telemetry disable`, or set `DO_NOT_TRACK=1`.
+
+The numbers are public at [telemetry.hexokit.com](https://telemetry.hexokit.com),
+and every field a ping carries is in the
+[telemetry contract](https://github.com/sahil87/shll/blob/main/src/telemetry/contract-v1.md).

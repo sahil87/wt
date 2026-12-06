@@ -19,6 +19,8 @@ description: "The `wt skill` behavior contract — a visible subcommand printing
 
 The binary SHALL expose a **visible** (not `Hidden`) subcommand named exactly `skill` that prints the embedded bundle as **raw markdown to stdout** — byte-identical to `docs/site/skill.md` — with **stderr empty on success** and exit code **0**. No rendering, no pager, no added framing (principle №2: stdout is the machine result, stderr is human copy). It SHALL accept no positional arguments (`cobra.NoArgs`). The logic stays in `cmd/`: writing embedded bytes to stdout is trivial orchestration with nothing non-trivial to push into `internal/worktree` (Constitution V).
 
+`wt skill` skips the shared sender, so the one-time telemetry notice cannot appear on stderr during a successful invocation. See the [telemetry ping contract](/wt-cli/telemetry-ping-contract.md).
+
 #### Scenario: Successful invocation
 - **GIVEN** the `skill` standard's invocation contract
 - **WHEN** `wt skill` is invoked with no arguments

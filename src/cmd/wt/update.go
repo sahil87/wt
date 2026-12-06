@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"os"
 
 	"github.com/spf13/cobra"
 
@@ -25,7 +24,7 @@ func updateCmd() *cobra.Command {
 			// (Per spec Requirement: Brew-not-found handling, stderr must
 			// contain exactly one line.)
 			if errors.Is(err, update.ErrBrewNotFound) {
-				os.Exit(wt.ExitGeneralError)
+				wt.Exit(wt.ExitGeneralError)
 			}
 			return err
 		},

@@ -397,7 +397,7 @@ No flags. No positional args.
 Exit codes: `ExitGitError` when not in a repo; `ExitInitFailed` (7) when the
 init script runs but exits non-zero (the script's own exit code is **not**
 preserved — `runInitScript` maps every hard init failure to the typed
-`ExitInitFailed` via an explicit `os.Exit(wt.ExitInitFailed)`, matching
+`ExitInitFailed` via an explicit `wt.Exit(wt.ExitInitFailed)`, matching
 `wt create`, rather than returning the error to `RunE` — which would map to
 `ExitGeneralError`). Three init outcomes are non-failures and exit 0 with
 guidance: (1) the init command is not on PATH, (2) the init file path does not

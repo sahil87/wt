@@ -135,7 +135,7 @@ func runInitScript() error {
 		// init-script output streamed to stderr above; we add a one-line
 		// trailer with the underlying error and exit.
 		fmt.Fprintf(os.Stderr, "\nInit script failed: %v\n", err)
-		os.Exit(wt.ExitInitFailed)
+		wt.Exit(wt.ExitInitFailed)
 	}
 
 	if reclaimTTY {
