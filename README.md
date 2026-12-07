@@ -169,13 +169,19 @@ detected app, or `7` to copy the absolute path to your clipboard.
 
 ## Telemetry
 
-A released `wt` sends one anonymous ping on each UTC day you use it: the tool
-name (`wt`), its version, the machine's OS and CPU type, how it was installed,
-and a random ID shared by the HexoKit tools on that machine. No names, paths,
-commands, or content. Nothing is sent from a development build, in CI, or
-until 24 hours after a one-time notice has been shown on the machine, and
-`wt shell-init`, `wt update`, `wt skill`, `--help`, and `--version` never
-count as use.
+`wt` makes no network request for telemetry. On each UTC day you use a
+released `wt`, it records the use in a small local file
+(`~/.local/state/shll/telemetry/wt.json`: the day, the version, and how `wt`
+was installed) and starts `shll telemetry flush` in the background. That
+process sends one anonymous ping for the day: the tool name (`wt`), its
+version, the machine's OS and CPU type, how it was installed, and a random ID
+shared by the HexoKit tools on that machine. No names, paths, commands, or
+content. Without `shll` (or a running HexoKit daemon) the use is recorded and
+never sent, and `wt` works the same.
+
+Nothing is recorded or sent from a development build, in CI, or until 24 hours
+after a one-time notice has been shown on the machine, and `wt shell-init`,
+`wt update`, `wt skill`, `--help`, and `--version` never count as use.
 
 Turn it off with `shll telemetry disable`, or set `DO_NOT_TRACK=1`.
 

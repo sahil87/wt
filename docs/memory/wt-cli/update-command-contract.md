@@ -51,7 +51,7 @@ The brew-metadata-refresh flag implements a **cross-toolkit contract** shared ac
 - In the default path, `brew update` is the first brew invocation, so it is the one that surfaces `exec.ErrNotFound` and maps it to the `ErrBrewNotFound` sentinel.
 - With either skip flag, `brew info` inside `brewLatestVersion` is the first brew call. It maps `exec.ErrNotFound` to `ErrBrewNotFound` just as `brew update` does.
 - `ErrBrewNotFound` is an exported sentinel (`var ErrBrewNotFound = errors.New("brew not found on PATH")`). `update.Run` prints exactly one `wt update: brew not found on PATH.` line to `errOut`, then returns the sentinel.
-- The Cobra wrapper in `src/cmd/wt/update.go` detects the sentinel with `errors.Is(err, update.ErrBrewNotFound)` and calls `wt.Exit(wt.ExitGeneralError)`. This skips the root error formatter, leaving exactly the one diagnostic from `update.Run` on stderr. The shared sender classifies `wt update` as housekeeping. See the [telemetry ping contract](/wt-cli/telemetry-ping-contract.md).
+- The Cobra wrapper in `src/cmd/wt/update.go` detects the sentinel with `errors.Is(err, update.ErrBrewNotFound)` and calls `wt.Exit(wt.ExitGeneralError)`. This skips the root error formatter, leaving exactly the one diagnostic from `update.Run` on stderr. The shared telemetry library classifies `wt update` as housekeeping. See the [telemetry ping contract](/wt-cli/telemetry-ping-contract.md).
 
 ### Brew-handling safety — no code path can SIGKILL brew
 

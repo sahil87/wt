@@ -19,12 +19,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sahil87/shll/src/telemetry"
 	"github.com/sahil87/shll/src/telemetry/telemetrytest"
 
 	wt "github.com/sahil87/wt/internal/worktree"
 )
 
-// releaseVersion is a version the sender treats as a release build.
+// releaseVersion is a version the library treats as a release build.
 const releaseVersion = "1.4.0"
 
 // pingDay is the fixed clock the tests start from, so no run straddles a UTC
@@ -59,10 +60,12 @@ func (c *collector) received() []pingIdentity {
 	return append([]pingIdentity(nil), c.pings...)
 }
 
-// isolatePing points the sender at a local collector, with a temporary HOME,
-// CI and DO_NOT_TRACK cleared, and the clock fixed at pingDay. CI sets
-// CI=true, which silences the sender, so every test here goes through
-// telemetrytest.Isolate.
+// isolatePing points the upload at a local collector, with a temporary HOME,
+// CI and DO_NOT_TRACK cleared, and the clock fixed at pingDay. Under
+// telemetrytest.Isolate the upload a real run leaves to `shll telemetry flush`
+// runs inside this process, so the collector sees the ping without a shll
+// binary on PATH and nothing is started in the background. CI sets CI=true,
+// which silences the library, so every test here goes through it.
 func isolatePing(t *testing.T) *collector {
 	t.Helper()
 	c := &collector{}
@@ -135,15 +138,15 @@ func TestWithPing_CountsUseAndSkipsPlumbing(t *testing.T) {
 		args []string
 		want int
 	}{
-		// The sender's own housekeeping list.
+		// The library's own housekeeping list (telemetry.Housekeeping).
 		{"shell-init", []string{"shell-init", "zsh"}, 0},
 		{"version flag", []string{"--version"}, 0},
+		{"version shorthand", []string{"-v"}, 0},
 		{"help flag on a subcommand", []string{"create", "--help"}, 0},
 		{"help-dump", []string{"help-dump"}, 0},
 		{"update", []string{"update", "--skip-brew-update"}, 0},
-		// wt's additions (notUse).
 		{"skill", []string{"skill"}, 0},
-		{"version shorthand", []string{"-v"}, 0},
+		// wt's one addition (notUse).
 		{"app registry", []string{"open", "--list", "--json"}, 0},
 		{"app registry, flags reversed", []string{"open", "--json", "--list"}, 0},
 		// Use, including what other tools run on the user's behalf.
@@ -170,15 +173,17 @@ func TestWithPing_CountsUseAndSkipsPlumbing(t *testing.T) {
 // child.
 const pingExitChildEnv = "WT_TEST_PING_EXIT_COLLECTOR"
 
-// TestWithPing_WaitsOnExitPaths proves the ping gets its bounded wait on the
-// paths that leave through wt.Exit instead of returning to withPing. Only a
-// real process exit can show that, so the test re-runs itself as a child that
-// fails the way a subcommand does (wt.ExitWithError). Without the BeforeExit
-// registration the child would be gone before the request left.
+// TestWithPing_WaitsOnExitPaths proves Wait still runs on the paths that leave
+// through wt.Exit instead of returning to withPing. Only a real process exit
+// can show that, so the test re-runs itself as a child that fails the way a
+// subcommand does (wt.ExitWithError). Under telemetrytest the upload runs in
+// the child's own process, so without the BeforeExit registration the child
+// would be gone before the request left. A real run has no such wait: the
+// upload belongs to `shll telemetry flush`, in another process.
 func TestWithPing_WaitsOnExitPaths(t *testing.T) {
 	if endpoint := os.Getenv(pingExitChildEnv); endpoint != "" {
 		// Only the parent below sets the variable, to its own local server.
-		// Refuse anything else before the sender is switched on.
+		// Refuse anything else before the upload is switched on.
 		if u, err := url.Parse(endpoint); err != nil || !net.ParseIP(u.Hostname()).IsLoopback() {
 			t.Fatalf("%s must be a loopback URL, got %q", pingExitChildEnv, endpoint)
 		}
@@ -207,7 +212,7 @@ func TestWithPing_WaitsOnExitPaths(t *testing.T) {
 	assertPings(t, c, 1)
 }
 
-// TestExit_NoBareOsExit keeps "the ping is waited for on every exit a command
+// TestExit_NoBareOsExit keeps "the exit hook runs on every exit a command
 // takes" true as the code grows: os.Exit skips the function registered with
 // wt.BeforeExit, so only wt.Exit and wt.ExitNow themselves and main's final
 // exit (which follows withPing's own Wait) may call it.
@@ -250,5 +255,68 @@ func TestExit_NoBareOsExit(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("walking %s: %v", root, err)
+	}
+}
+
+// TestNotUse_OnlyTheAppRegistry pins what is left of wt's own filter. `skill`
+// and a leading `-v` are the library's to skip (telemetry.Housekeeping), so
+// notUse answers for the app registry alone.
+func TestNotUse_OnlyTheAppRegistry(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"app registry", []string{"open", "--list", "--json"}, true},
+		{"app registry, flags reversed", []string{"open", "--json", "--list"}, true},
+		{"human app table", []string{"open", "--list"}, false},
+		{"flags after --", []string{"open", "--", "--list", "--json"}, false},
+		{"skill, left to the library", []string{"skill"}, false},
+		{"version shorthand, left to the library", []string{"-v"}, false},
+		{"no arguments", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := notUse(tc.args); got != tc.want {
+				t.Errorf("notUse(%q) = %v, want %v", tc.args, got, tc.want)
+			}
+		})
+	}
+	for _, args := range [][]string{{"skill"}, {"-v"}} {
+		if !telemetry.Housekeeping(args) {
+			t.Errorf("telemetry.Housekeeping(%q) = false: the library no longer skips it, so notUse must", args)
+		}
+	}
+}
+
+// networkPackages are the standard-library packages that mark a binary as
+// carrying an HTTP client and a TLS stack.
+var networkPackages = []string{"net/http", "crypto/tls"}
+
+// TestBinary_LinksNoNetworkCode fails if the wt binary would link network
+// code again. wt makes no request of its own: the telemetry library records
+// the use locally and `shll telemetry flush` uploads it, which is what keeps
+// the binary about 6 MB smaller than it was when wt posted the ping itself.
+// Test files may import net/http (this one does, for the local collector);
+// `go list -deps` on the command package leaves them out.
+func TestBinary_LinksNoNetworkCode(t *testing.T) {
+	list := exec.Command("go", "list", "-deps", "./cmd/wt")
+	list.Dir = mustGetModuleRoot()
+	var stderr strings.Builder
+	list.Stderr = &stderr
+	out, err := list.Output()
+	if err != nil {
+		t.Fatalf("go list -deps ./cmd/wt: %v\n%s", err, stderr.String())
+	}
+	deps := strings.Fields(string(out))
+	if len(deps) == 0 {
+		t.Fatal("go list -deps ./cmd/wt printed no packages")
+	}
+	for _, dep := range deps {
+		for _, banned := range networkPackages {
+			if dep == banned {
+				t.Errorf("cmd/wt links %s: wt must make no network request (find the importer with `go list -deps -f '{{.ImportPath}}: {{.Imports}}' ./cmd/wt`)", banned)
+			}
+		}
 	}
 }
