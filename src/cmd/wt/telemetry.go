@@ -9,32 +9,36 @@ import (
 // pingTool is the name wt reports under in the toolkit's usage ping.
 const pingTool = "wt"
 
-// Invocations notUse recognises: the subcommand names, the two flags that
-// together select `wt open`'s machine registry, and the root's version
-// shorthand.
+// The invocation notUse recognises: `wt open` with the two flags that together
+// select its machine registry.
 const (
-	skillVerb        = "skill"
-	openVerb         = "open"
-	listFlag         = "--list"
-	jsonFlag         = "--json"
-	endOfFlagsArg    = "--"
-	versionShorthand = "-v"
+	openVerb      = "open"
+	listFlag      = "--list"
+	jsonFlag      = "--json"
+	endOfFlagsArg = "--"
 )
 
-// withPing runs the invocation between the two halves of the toolkit's usage
-// ping (github.com/sahil87/shll/src/telemetry) and returns run's exit code.
+// withPing runs the invocation between the two calls of the toolkit's usage
+// telemetry (github.com/sahil87/shll/src/telemetry) and returns run's exit
+// code.
 //
-// The sender owns every rule: at most one ping per UTC day, and nothing from
-// a development build, under CI, with DO_NOT_TRACK set, or after `shll
+// wt makes no network request. Start records the use in a local file under
+// the toolkit's state directory and starts `shll telemetry flush` as a
+// detached background process, which sends the ping; without shll on PATH (or
+// a running HexoKit daemon) the use is recorded and never sent. The library
+// owns every rule: at most one use per UTC day, and nothing from a
+// development build, under CI, with DO_NOT_TRACK set, or after `shll
 // telemetry disable`. It never fails and prints nothing but its one-time
-// notice, so wt behaves the same whether or not a ping went out.
+// notice, so wt behaves the same whether or not a use was recorded or sent.
 //
-// Wait holds the process at most 300 ms for a ping still in flight. It is
+// Wait has nothing to wait for in a real run, because the upload happens in
+// that other process. It holds the process (at most 300 ms) only under
+// telemetrytest, where the upload runs inside the test's own process. It is
 // registered with wt.BeforeExit as well as called here, because most failure
 // paths leave through wt.Exit and never return to this function. The one exit
-// that does not wait is an interrupt (wt.ExitNow in the SIGINT/SIGTERM
-// handlers): the command is still running on the main goroutine then, and
-// must stop at once.
+// that skips it is an interrupt (wt.ExitNow in the SIGINT/SIGTERM handlers):
+// the command is still running on the main goroutine then, and must stop at
+// once.
 //
 // Per Constitution V this stays in cmd/: it is process wiring around os.Args
 // and the exit, with no worktree logic to push into internal/worktree.
@@ -50,32 +54,21 @@ func withPing(version string, args []string, run func() int) int {
 }
 
 // notUse reports whether args (os.Args[1:]) is another program asking wt
-// about itself, beyond the invocations the sender already skips
-// (telemetry.Housekeeping: shell-init, completion, help-dump, update, --help,
-// --version). Everything else counts, including the calls other tools make to
-// get real work done: hop's `wt open <path>` and `wt list --json`, fab's and
-// HexoKit's `wt create`.
+// about itself, beyond the invocations the library already skips
+// (telemetry.Housekeeping: shell-init, completion, help-dump, update, skill,
+// --help, --version, and a leading -v). Everything else counts, including the
+// calls other tools make to get real work done: hop's `wt open <path>` and
+// `wt list --json`, fab's and HexoKit's `wt create`.
 //
-//   - `wt skill` is the static agent briefing, read through `shll skill wt`.
-//     Skipping it also keeps the skill standard's "stderr is empty on success"
-//     true on the one run that would print the sender's notice.
-//   - `wt open --list --json` is the app registry HexoKit's server reads to
-//     fill its own "open in" menu (launcher contract §2, the query form). The
-//     human `wt open --list` table counts. The match is on the documented
-//     spelling only; any other spelling of the flags counts as use.
-//   - `wt -v` is cobra's shorthand for the root's `--version`, the same
-//     version probe under a spelling the sender's list does not carry.
+// wt's one rule of its own: `wt open --list --json` is the app registry
+// HexoKit's server reads to fill its own "open in" menu (launcher contract §2,
+// the query form). The human `wt open --list` table counts. The match is on
+// the documented spelling only; any other spelling of the flags counts as use.
 func notUse(args []string) bool {
-	if len(args) == 0 {
+	if len(args) == 0 || args[0] != openVerb {
 		return false
 	}
-	switch args[0] {
-	case skillVerb, versionShorthand:
-		return true
-	case openVerb:
-		return hasFlag(args[1:], listFlag) && hasFlag(args[1:], jsonFlag)
-	}
-	return false
+	return hasFlag(args[1:], listFlag) && hasFlag(args[1:], jsonFlag)
 }
 
 // hasFlag reports whether flag appears in args before the end-of-flags "--".
