@@ -3,7 +3,7 @@ module github.com/sahil87/wt
 go 1.25.0
 
 require (
-	github.com/sahil87/shll/src/telemetry v0.2.0
+	github.com/sahil87/shll/src/telemetry v0.2.1
 	github.com/spf13/cobra v1.8.1
 	golang.org/x/sys v0.44.0
 	golang.org/x/term v0.43.0
