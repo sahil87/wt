@@ -98,33 +98,44 @@ When the running binary is neither shll-managed nor Homebrew-installed (e.g., `j
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `src/internal/update/update.go` delegates to `shll update wt` (streaming stdio, never invoking `brew`) when binary is shll-managed (`shll/libexec`, `shll/bin`, or `$SHLL_HOME/{libexec,bin}`) or Homebrew-installed (`/Cellar/`) and `shll` is on `PATH`
-- [ ] A-002 R2: `DelegatedExitError` propagates `shll`'s exact non-zero exit code via `wt.Exit` with no duplicate stderr line, and shll-managed binaries without `shll` on `PATH` emit a single `wt update: shll not found on PATH.` line and exit `wt.ExitGeneralError`
-- [ ] A-003 R3: Homebrew-installed binaries (`/Cellar/`) without `shll` on `PATH` run the existing Homebrew fallback with `newBoundedBrewCmd` (SIGTERM + 10s grace), generous 5m/60s timeouts, unbounded `brew upgrade`, and `ErrBrewNotFound` intact
-- [ ] A-004 R4: Dev/non-managed binaries print `"was not installed via shll or Homebrew"` with a `https://hexokit.com` pointer (no `brew install sahil87/tap/wt`), invoke neither `shll` nor `brew`, exit `0`, and `docs/site/install.md` + `docs/site/workflows.md` match
-- [ ] A-005 R5: `wt update --help` retains both `--skip-brew-update` and `--no-brew-update` visibly without deprecation warnings; both are accepted as no-ops when delegating to `shll` and honor skip-refresh in Homebrew fallback
-- [ ] A-006 R6: `.github/workflows/release.yml` generates `dist/checksums.txt` via `LC_ALL=C sha256sum wt-*.tar.gz > checksums.txt` and attaches `dist/checksums.txt` alongside `dist/*.tar.gz` in `softprops/action-gh-release` while keeping the Homebrew tap update step intact
+- [x] A-001 R1: `src/internal/update/update.go` delegates to `shll update wt` (streaming stdio, never invoking `brew`) when binary is shll-managed (`shll/libexec`, `shll/bin`, or `$SHLL_HOME/{libexec,bin}`) or Homebrew-installed (`/Cellar/`) and `shll` is on `PATH`
+- [x] A-002 R2: `DelegatedExitError` propagates `shll`'s exact non-zero exit code via `wt.Exit` with no duplicate stderr line, and shll-managed binaries without `shll` on `PATH` emit a single `wt update: shll not found on PATH.` line and exit `wt.ExitGeneralError` *(verified: `src/cmd/wt/update.go` returns `wt.NewExitError(code)` per `TestExit_NoDirectSubcommandExit`, which exits with exact code and no duplicate stderr via `main.go:mapRootError`)*
+- [x] A-003 R3: Homebrew-installed binaries (`/Cellar/`) without `shll` on `PATH` run the existing Homebrew fallback with `newBoundedBrewCmd` (SIGTERM + 10s grace), generous 5m/60s timeouts, unbounded `brew upgrade`, and `ErrBrewNotFound` intact
+- [x] A-004 R4: Dev/non-managed binaries print `"was not installed via shll or Homebrew"` with a `https://hexokit.com` pointer (no `brew install sahil87/tap/wt`), invoke neither `shll` nor `brew`, exit `0`, and `docs/site/install.md` + `docs/site/workflows.md` match
+- [x] A-005 R5: `wt update --help` retains both `--skip-brew-update` and `--no-brew-update` visibly without deprecation warnings; both are accepted as no-ops when delegating to `shll` and honor skip-refresh in Homebrew fallback
+- [x] A-006 R6: `.github/workflows/release.yml` generates `dist/checksums.txt` via `LC_ALL=C sha256sum wt-*.tar.gz > checksums.txt` and attaches `dist/checksums.txt` alongside `dist/*.tar.gz` in `softprops/action-gh-release` while keeping the Homebrew tap update step intact
 
 ### Scenario Coverage
 
-- [ ] A-007 R1: Unit and CLI integration tests pass (`go test ./...`) covering shll delegation, Homebrew-with-`shll` migration, Homebrew-without-`shll` fallback, path classification, and `--skip-brew-update` no-op under delegation
-- [ ] A-008 R2: Unit and CLI integration tests verify non-zero exit-code passthrough from fake `shll` and `ErrShllNotFound` handling when `shll` is absent
+- [x] A-007 R1: Unit and CLI integration tests pass (`go test ./...`) covering shll delegation, Homebrew-with-`shll` migration, Homebrew-without-`shll` fallback, path classification, and `--skip-brew-update` no-op under delegation
+- [x] A-008 R2: Unit and CLI integration tests verify non-zero exit-code passthrough from fake `shll` and `ErrShllNotFound` handling when `shll` is absent
 
 ### Edge Cases & Error Handling
 
-- [ ] A-009 R3: Homebrew fallback tests isolate `PATH` so a host-installed `shll` binary never intercepts fallback tests, and `TestNewBoundedBrewCmd_GracefulSIGTERM` and `TestBrewBoundsAreGenerous` remain green
-- [ ] A-010 R4: Dev-build tests verify neither `shll` nor `brew` is invoked even when a fake `shll` exists on `PATH`
+- [x] A-009 R3: Homebrew fallback tests isolate `PATH` so a host-installed `shll` binary never intercepts fallback tests, and `TestNewBoundedBrewCmd_GracefulSIGTERM` and `TestBrewBoundsAreGenerous` remain green
+- [x] A-010 R4: Dev-build tests verify neither `shll` nor `brew` is invoked even when a fake `shll` exists on `PATH`
 
 ### Code Quality
 
-- [ ] A-011 Pattern consistency: Changes follow `wt` naming, thin-`cmd/` boundary (Constitution Principle V), `wt.Exit` error mapping (Principle III), and env-var test seam conventions
-- [ ] A-012 No unnecessary duplication: Existing brew helpers (`newBoundedBrewCmd`, `brewLatestVersion`, `normalizeVersion`) are reused without duplication and functions stay focused (<50 lines where practical)
+- [x] A-011 Pattern consistency: Changes follow `wt` naming, thin-`cmd/` boundary (Constitution Principle V), `wt.Exit` error mapping (Principle III), and env-var test seam conventions
+- [x] A-012 No unnecessary duplication: Existing brew helpers (`newBoundedBrewCmd`, `brewLatestVersion`, `normalizeVersion`) are reused without duplication and functions stay focused (<50 lines where practical)
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+- `src/internal/update/update.go:307` (`isBrewInstalled`) — `Run` now dispatches via `detectInstallKind()` directly, leaving `isBrewInstalled()` with zero production call sites (referenced only by the legacy smoke test `TestIsBrewInstalledReturnsBool`).
+- `src/internal/update/update_test.go:394` (`TestIsBrewInstalledReturnsBool`) — smoke test covering only the now-redundant `isBrewInstalled()` wrapper, superseded by `TestClassifyInstallPath` and `TestRunNonBrewInstall`.
+
+## Deferred Findings
+
+- should-fix — `docs/site/workflows.md:253` — "See also" bullet still describes `./install.md` as `Homebrew, manual install, and the shell wrapper` even though `docs/site/install.md` now documents direct `shll.ai` installation.
+- scope — `docs/site/skill.md:57` — `wt update` summary (and synced `src/cmd/wt/skill.md:57`) still says `self-update the binary via Homebrew` rather than delegating to `shll update wt` (with Homebrew fallback).
+- scope — `README.md:19` — Install paragraph still says `Installs wt (plus the shll meta-CLI) via Homebrew, handling tap trust automatically.` instead of direct GitHub Release installation into `~/.local/share/shll/`.
 
 ## Assumptions
 
