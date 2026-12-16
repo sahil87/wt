@@ -17,7 +17,7 @@ Run `wt <command> --help` for the same reference inline at your terminal.
 | `wt delete [names...]` | Delete one or more worktrees with optional branch cleanup. |
 | `wt init` | Run the per-worktree init script. |
 | `wt shell-init <shell>` | Print the shell wrapper function (`zsh` or `bash`) for `eval`. |
-| `wt update` | Self-update the binary via Homebrew. |
+| `wt update` | Self-update the binary (delegates to `shll update wt`, with Homebrew fallback). |
 
 ### `wt create [branch]`
 
@@ -119,18 +119,20 @@ error — exit 2, usage message on stderr, nothing on stdout.
 
 ### `wt update`
 
-Self-updates the `wt` binary via Homebrew. Runs a `brew update`, queries the tap
-formula (`sahil87/tap/wt`) for the latest stable version, and runs
-`brew upgrade` only when a newer version is available.
+Self-updates the `wt` binary. When `wt` is managed by `shll` (or installed via
+Homebrew while `shll` is on `PATH`), `wt update` delegates up to `shll update wt`
+so standalone upgrades use `shll`'s SHA256-verified direct download engine. On
+standalone Homebrew-only hosts (binary under `/Cellar/` with `shll` absent), it
+falls back to `brew update`, `brew info`, and `brew upgrade sahil87/tap/wt`.
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--skip-brew-update` | `false` | Skip the internal `brew update` tap-metadata refresh (toolkit contract flag; the version check and upgrade still run). |
+| `--skip-brew-update` | `false` | Skip the internal `brew update` tap-metadata refresh (Homebrew fallback only; accepted as a no-op when delegating to `shll`). |
 | `--no-brew-update` | `false` | Alias for `--skip-brew-update` — identical behavior. |
 
 If `wt` was installed via `just local-install` (in `~/.local/bin`) rather than
-Homebrew, `wt update` reports that and tells you to reinstall with
-`brew install sahil87/tap/wt` instead of attempting a self-update.
+`shll` or Homebrew, `wt update` reports that and points to
+[https://hexokit.com](https://hexokit.com) instead of attempting a self-update.
 
 ## `wt create --base` — branch start-point
 

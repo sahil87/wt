@@ -28,54 +28,242 @@ func TestNormalizeVersion(t *testing.T) {
 	}
 }
 
-// TestRunNonBrewInstall confirms that when the running binary is NOT installed
-// via Homebrew, Run prints a manual-update hint to its `out` writer and
-// returns nil without invoking brew. We cannot easily simulate "brew install"
-// inside the test process, but we CAN observe that go's `go test` binary
-// doesn't live under /Cellar/, so isBrewInstalled returns false here — making
-// this assertion stable in CI and on developer machines.
-func TestRunNonBrewInstall(t *testing.T) {
-	if isBrewInstalled() {
-		t.Skip("test binary appears to be brew-installed; non-brew code path not exercised")
+func TestClassifyInstallPath(t *testing.T) {
+	cases := []struct {
+		name     string
+		self     string
+		real     string
+		shllHome string
+		want     installKind
+	}{
+		{
+			name: "shll symlink in bin resolving to libexec",
+			self: "/home/user/.local/share/shll/bin/wt",
+			real: "/home/user/.local/share/shll/libexec/wt/0.5.0/wt",
+			want: installShll,
+		},
+		{
+			name: "shll bin path only",
+			self: "/home/user/.local/share/shll/bin/wt",
+			real: "",
+			want: installShll,
+		},
+		{
+			name: "shll libexec path only",
+			self: "/usr/local/bin/wt",
+			real: "/Users/user/.local/share/shll/libexec/wt/0.5.0/wt",
+			want: installShll,
+		},
+		{
+			name:     "custom SHLL_HOME override",
+			self:     "/tmp/custom-root/bin/wt",
+			real:     "/tmp/custom-root/libexec/wt/0.5.0/wt",
+			shllHome: "/tmp/custom-root/",
+			want:     installShll,
+		},
+		{
+			name: "homebrew Cellar install",
+			self: "/opt/homebrew/bin/wt",
+			real: "/opt/homebrew/Cellar/wt/0.5.0/bin/wt",
+			want: installBrew,
+		},
+		{
+			name: "dev build in ~/.local/bin",
+			self: "/home/user/.local/bin/wt",
+			real: "/home/user/.local/bin/wt",
+			want: installNone,
+		},
+		{
+			name: "shll takes precedence over Cellar if both somehow match",
+			self: "/home/user/.local/share/shll/bin/wt",
+			real: "/opt/homebrew/Cellar/wt/0.5.0/bin/wt",
+			want: installShll,
+		},
 	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := classifyInstallPath(c.self, c.real, c.shllHome); got != c.want {
+				t.Errorf("classifyInstallPath(%q, %q, %q) = %v, want %v",
+					c.self, c.real, c.shllHome, got, c.want)
+			}
+		})
+	}
+}
+
+// TestRunNonBrewInstall confirms that when the running binary is neither
+// shll-managed nor Homebrew-installed, Run prints manual-update guidance to
+// `out` and returns nil without invoking shll or brew (even when a fake shll
+// is on PATH).
+func TestRunNonBrewInstall(t *testing.T) {
+	if detectInstallKind() != installNone {
+		t.Skip("test binary appears managed by shll or brew; dev-build code path not exercised")
+	}
+
+	tmpDir := t.TempDir()
+	shllCalled := filepath.Join(tmpDir, "shll.called")
+	fakeShll := filepath.Join(tmpDir, "shll")
+	if err := os.WriteFile(fakeShll, []byte("#!/bin/sh\necho called > \""+shllCalled+"\"\nexit 1\n"), 0755); err != nil {
+		t.Fatalf("writing fake shll: %v", err)
+	}
+	t.Setenv("PATH", tmpDir)
+
 	var stdout, stderr bytes.Buffer
 	if err := Run(false, "v0.0.3", &stdout, &stderr); err != nil {
-		t.Fatalf("Run on non-brew install returned err: %v", err)
+		t.Fatalf("Run on non-managed install returned err: %v", err)
+	}
+	if _, err := os.Stat(shllCalled); err == nil {
+		t.Fatalf("dev build must NOT invoke shll even when shll is on PATH")
 	}
 	out := stdout.String()
 	for _, want := range []string{
-		"v0.0.3 was not installed via Homebrew",
-		"brew install sahil87/tap/wt",
+		"v0.0.3 was not installed via shll or Homebrew",
+		"https://hexokit.com",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected stdout to contain %q, got:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "brew install sahil87/tap/wt") {
+		t.Errorf("dev-build guidance must not carry per-formula brew install line, got:\n%s", out)
 	}
 	if got := stderr.String(); got != "" {
 		t.Errorf("expected empty stderr, got: %q", got)
 	}
 }
 
-// TestRunSkipBrewUpdate verifies that skipBrewUpdate gates ONLY the `brew
-// update` refresh. A fake `brew` script is placed first on PATH; it appends its
-// first argument to a log file so the test can observe which subcommands ran.
-// For `info` it emits valid `brew info --json=v2` JSON with a stable version
-// that differs from currentVersion, so the upgrade path is reached. The
-// WT_TEST_FORCE_BREW=1 seam forces isBrewInstalled() true so the brew code path
-// is exercised even though the test binary is not under /Cellar/.
+// TestRunDelegatesToShll verifies that a shll-managed binary delegates up to
+// `shll update wt`, streams stdout/stderr, ignores `--skip-brew-update` (no-op,
+// not forwarded), and propagates non-zero exit codes via *DelegatedExitError.
+func TestRunDelegatesToShll(t *testing.T) {
+	t.Run("success and skipBrewUpdate is a no-op", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		argsPath := filepath.Join(tmpDir, "shll.args")
+		fakeShll := filepath.Join(tmpDir, "shll")
+		script := `#!/bin/sh
+printf '%s\n' "$*" > "` + argsPath + `"
+printf 'shll stdout line\n'
+printf 'shll stderr line\n' >&2
+exit 0
+`
+		if err := os.WriteFile(fakeShll, []byte(script), 0755); err != nil {
+			t.Fatalf("writing fake shll: %v", err)
+		}
+		t.Setenv("PATH", tmpDir)
+		t.Setenv("WT_TEST_FORCE_SHLL", "1")
+
+		var stdout, stderr bytes.Buffer
+		if err := Run(true, "v0.1.0", &stdout, &stderr); err != nil {
+			t.Fatalf("Run(skip=true) with fake shll returned err: %v", err)
+		}
+		gotArgs, err := os.ReadFile(argsPath)
+		if err != nil {
+			t.Fatalf("reading shll args log: %v", err)
+		}
+		if got := strings.TrimSpace(string(gotArgs)); got != "update wt" {
+			t.Errorf("shll args = %q, want %q", got, "update wt")
+		}
+		if !strings.Contains(stdout.String(), "shll stdout line") {
+			t.Errorf("expected streamed stdout, got: %q", stdout.String())
+		}
+		if !strings.Contains(stderr.String(), "shll stderr line") {
+			t.Errorf("expected streamed stderr, got: %q", stderr.String())
+		}
+	})
+
+	t.Run("propagates non-zero exit code via DelegatedExitError", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		fakeShll := filepath.Join(tmpDir, "shll")
+		script := `#!/bin/sh
+printf 'upgrade failed\n' >&2
+exit 42
+`
+		if err := os.WriteFile(fakeShll, []byte(script), 0755); err != nil {
+			t.Fatalf("writing fake shll: %v", err)
+		}
+		t.Setenv("PATH", tmpDir)
+		t.Setenv("WT_TEST_FORCE_SHLL", "1")
+
+		var stdout, stderr bytes.Buffer
+		err := Run(false, "v0.1.0", &stdout, &stderr)
+		var delegated *DelegatedExitError
+		if !errors.As(err, &delegated) {
+			t.Fatalf("expected *DelegatedExitError, got: %T (%v)", err, err)
+		}
+		if delegated.Code != 42 {
+			t.Errorf("DelegatedExitError.Code = %d, want 42", delegated.Code)
+		}
+		if !strings.Contains(stderr.String(), "upgrade failed") {
+			t.Errorf("expected shll stderr streamed through, got: %q", stderr.String())
+		}
+	})
+
+	t.Run("shll missing on PATH returns ErrShllNotFound", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		t.Setenv("WT_TEST_FORCE_SHLL", "1")
+
+		var stdout, stderr bytes.Buffer
+		err := Run(false, "v0.1.0", &stdout, &stderr)
+		if !errors.Is(err, ErrShllNotFound) {
+			t.Fatalf("expected ErrShllNotFound, got: %v", err)
+		}
+		if got := strings.TrimSpace(stderr.String()); got != "wt update: shll not found on PATH." {
+			t.Errorf("stderr = %q, want %q", got, "wt update: shll not found on PATH.")
+		}
+	})
+}
+
+// TestRunBrewMigratesWhenShllPresent confirms that a Homebrew-installed binary
+// (`/Cellar/`) delegates up to `shll update wt` (and never invokes `brew`) when
+// `shll` is on PATH, enabling automatic migration off Homebrew.
+func TestRunBrewMigratesWhenShllPresent(t *testing.T) {
+	tmpDir := t.TempDir()
+	shllArgsPath := filepath.Join(tmpDir, "shll.args")
+	brewCalledPath := filepath.Join(tmpDir, "brew.called")
+
+	fakeShll := filepath.Join(tmpDir, "shll")
+	if err := os.WriteFile(fakeShll, []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" > \""+shllArgsPath+"\"\nexit 0\n"), 0755); err != nil {
+		t.Fatalf("writing fake shll: %v", err)
+	}
+	fakeBrew := filepath.Join(tmpDir, "brew")
+	if err := os.WriteFile(fakeBrew, []byte("#!/bin/sh\necho called > \""+brewCalledPath+"\"\nexit 1\n"), 0755); err != nil {
+		t.Fatalf("writing fake brew: %v", err)
+	}
+
+	t.Setenv("PATH", tmpDir)
+	t.Setenv("WT_TEST_FORCE_BREW", "1")
+
+	var stdout, stderr bytes.Buffer
+	if err := Run(false, "v0.1.0", &stdout, &stderr); err != nil {
+		t.Fatalf("Run on brew+shll returned err: %v", err)
+	}
+	if _, err := os.Stat(brewCalledPath); err == nil {
+		t.Fatalf("brew must NOT be invoked when shll is on PATH")
+	}
+	gotArgs, err := os.ReadFile(shllArgsPath)
+	if err != nil {
+		t.Fatalf("reading shll args log: %v", err)
+	}
+	if got := strings.TrimSpace(string(gotArgs)); got != "update wt" {
+		t.Errorf("shll args = %q, want %q", got, "update wt")
+	}
+}
+
+// TestRunSkipBrewUpdate verifies that in the standalone Homebrew fallback
+// (`shll` NOT on PATH, `WT_TEST_FORCE_BREW=1`), skipBrewUpdate gates ONLY the
+// `brew update` refresh. PATH is isolated to tmpDir (which contains only the
+// fake `brew` script using POSIX sh builtins) so a host-installed `shll` binary
+// can never hijack the Homebrew fallback test.
 func TestRunSkipBrewUpdate(t *testing.T) {
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "brew.log")
 	brewPath := filepath.Join(tmpDir, "brew")
 
-	// Fake brew: log the first arg, and for `info` print valid --json=v2 output
-	// with a stable version of 9.9.9 (differs from the v0.0.0 currentVersion).
+	// Fake brew: uses only POSIX sh builtins so PATH=tmpDir works with zero
+	// external commands (and guarantees `shll` is absent from PATH).
 	script := `#!/bin/sh
-echo "$1" >> "` + logPath + `"
+printf '%s\n' "$1" >> "` + logPath + `"
 if [ "$1" = "info" ]; then
-  cat <<'JSON'
-{"formulae":[{"versions":{"stable":"9.9.9"}}]}
-JSON
+  printf '%s\n' '{"formulae":[{"versions":{"stable":"9.9.9"}}]}'
 fi
 exit 0
 `
@@ -83,7 +271,7 @@ exit 0
 		t.Fatalf("writing fake brew: %v", err)
 	}
 
-	t.Setenv("PATH", tmpDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", tmpDir)
 	t.Setenv("WT_TEST_FORCE_BREW", "1")
 
 	readLog := func() string {
