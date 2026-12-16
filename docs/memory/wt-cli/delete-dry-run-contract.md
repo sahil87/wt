@@ -273,7 +273,7 @@ destructive writes, and it now supports `--dry-run`. **No other command requires
 | `wt create` | Additive, no `--dry-run` | `git worktree add -b` + `MkdirAll`; `rollback.go` `Register`s only its **own** partial creation (`git worktree remove --force <wtPath>`, `git branch -D <branch>`) and fires on failure/SIGINT — never touches pre-existing user data. |
 | `wt create` init / `wt init` | Delegated, not wt-owned | Runs the user-configured init script; wt itself writes nothing destructive. |
 | `wt create` open / `wt open` | Side-effecting, not destructive | Spawns windows/apps; `apps.go`'s `os.RemoveAll` targets the wt-owned byobu cache dir (`~/.cache/byobu/.last.tmux`), not user data. |
-| `wt update` | Delegated to Homebrew | `internal/update` shells to `brew upgrade`/`brew update`; brew owns the mutation semantics. |
+| `wt update` | Delegated to `shll` / Homebrew | `internal/update` delegates to `shll update wt` (or falls back to `brew upgrade`/`brew update` under `/Cellar/` when `shll` is absent); the callee owns mutation semantics. |
 | `wt go` | Read-only + launcher handshake | Only write is `os.WriteFile(WT_CD_FILE, …)` — the caller-owned launcher-contract handshake (see [go-command-contract](/wt-cli/go-command-contract.md)), not user-data mutation. |
 | `wt list` / `wt shell-init` | Read-only | No filesystem/git mutation. |
 
