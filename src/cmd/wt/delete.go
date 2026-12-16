@@ -60,7 +60,7 @@ only the mutations are suppressed.`,
 			}
 
 			if err := wt.ValidateGitRepo(); err != nil {
-				wt.ExitWithError(wt.ExitGitError,
+				return wt.ReturnError(wt.ExitGitError,
 					"Not a git repository",
 					"This command requires a git repository",
 					"Navigate to a git repository and try again")
@@ -70,8 +70,14 @@ only the mutations are suppressed.`,
 			rb := wt.NewRollback()
 			sigCh := make(chan os.Signal, 1)
 			signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+			defer func() {
+				signal.Stop(sigCh)
+				close(sigCh)
+			}()
 			go func() {
-				<-sigCh
+				if _, ok := <-sigCh; !ok {
+					return
+				}
 				fmt.Fprintln(os.Stderr)
 				rb.Execute()
 				wt.ExitNow(130)
@@ -94,7 +100,7 @@ only the mutations are suppressed.`,
 				// loud, recoverable error (matching the --path↔--status idiom in
 				// wt list) rather than silently mis-targeting.
 				if len(args) > 0 {
-					wt.ExitWithError(wt.ExitInvalidArgs,
+					return wt.ReturnError(wt.ExitInvalidArgs,
 						"--stale and worktree names are mutually exclusive",
 						"--stale selects idle worktrees automatically; passing names alongside it is ambiguous",
 						"Use '--stale=Nd' for the threshold (the '=' is required), e.g. wt delete --stale=30d")
@@ -102,7 +108,7 @@ only the mutations are suppressed.`,
 				// --stale + --delete-all: --delete-all already targets every
 				// worktree, so combining the two is contradictory.
 				if deleteAll {
-					wt.ExitWithError(wt.ExitInvalidArgs,
+					return wt.ReturnError(wt.ExitInvalidArgs,
 						"--stale and --delete-all are mutually exclusive",
 						"--delete-all already targets every worktree; --stale is a narrowing selector",
 						"Use one of them, not both")
@@ -126,7 +132,7 @@ only the mutations are suppressed.`,
 			}
 
 			if len(args) > 0 && worktreeName != "" {
-				wt.ExitWithError(wt.ExitInvalidArgs,
+				return wt.ReturnError(wt.ExitInvalidArgs,
 					"Cannot mix positional arguments and --worktree-name",
 					"Use either positional arguments or --worktree-name, not both",
 					"Example: wt delete alpha bravo --non-interactive")
@@ -145,7 +151,7 @@ only the mutations are suppressed.`,
 			}
 
 			if nonInteractive {
-				wt.ExitWithError(wt.ExitInvalidArgs,
+				return wt.ReturnError(wt.ExitInvalidArgs,
 					"No worktree specified",
 					"In non-interactive mode, specify worktree names as arguments (or run from within a worktree)",
 					"Example: wt delete my-feature --non-interactive")
@@ -195,7 +201,7 @@ only the mutations are suppressed.`,
 
 func handleDeleteCurrent(session *wt.MenuSession, nonInteractive bool, deleteBranch, deleteRemote, stashMode string, dryRun bool, rb *wt.Rollback) error {
 	if !wt.IsWorktree() {
-		wt.ExitWithError(wt.ExitGeneralError,
+		return wt.ReturnError(wt.ExitGeneralError,
 			"Not in a worktree",
 			"wt delete without --worktree-name only works from within a worktree",
 			"Specify a worktree: wt delete --worktree-name <name>")
@@ -203,18 +209,18 @@ func handleDeleteCurrent(session *wt.MenuSession, nonInteractive bool, deleteBra
 
 	ctx, err := wt.GetRepoContext()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
 	}
 
 	wtPath, err := wt.CurrentWorktreeTopLevel()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot determine worktree path", err.Error(), "")
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot determine worktree path", err.Error(), "")
 	}
 	wtName := filepath.Base(wtPath)
 
 	branch, err := wt.CurrentBranch()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot determine current branch", err.Error(), "")
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot determine current branch", err.Error(), "")
 	}
 	// A detached worktree reports the literal "HEAD" here; normalize it to the
 	// same "(detached)" label the porcelain paths and `wt list` use.
@@ -265,14 +271,14 @@ func handleDeleteCurrent(session *wt.MenuSession, nonInteractive bool, deleteBra
 
 	// Change to main repo before deletion
 	if err := os.Chdir(ctx.RepoRoot); err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot change to main repo",
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot change to main repo",
 			fmt.Sprintf("Failed to cd to %s", ctx.RepoRoot),
 			"Check if the main repository still exists")
 	}
 
 	fmt.Fprintln(os.Stderr, "Removing worktree...")
 	if err := wt.RemoveWorktree(wtPath, true); err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Failed to remove worktree", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Failed to remove worktree", err.Error(), "")
 	}
 	fmt.Fprintf(os.Stderr, "Deleted worktree: %s%s%s\n", wt.ColorGreen, wtName, wt.ColorReset)
 
@@ -314,12 +320,12 @@ func previewDiscardWhenDirty(wtPath, stashMode string) {
 
 func handleDeleteByName(session *wt.MenuSession, name string, nonInteractive bool, deleteBranch, deleteRemote, stashMode string, dryRun bool, rb *wt.Rollback) error {
 	if err := wt.ValidateGitRepo(); err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Not a git repository", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Not a git repository", err.Error(), "")
 	}
 
 	entries, err := listWorktreeEntries()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
 	}
 
 	var wtPath, branch string
@@ -332,11 +338,10 @@ func handleDeleteByName(session *wt.MenuSession, name string, nonInteractive boo
 	}
 
 	if wtPath == "" {
-		wt.PrintError(
+		return wt.ReturnError(wt.ExitGeneralError,
 			fmt.Sprintf("Worktree '%s' not found", name),
 			"No worktree with that name exists",
 			"Use 'wt list' to see available worktrees")
-		wt.Exit(wt.ExitGeneralError)
 	}
 
 	fmt.Fprintf(os.Stderr, "Worktree: %s%s%s\n", wt.ColorBold, name, wt.ColorReset)
@@ -371,7 +376,7 @@ func handleDeleteByName(session *wt.MenuSession, name string, nonInteractive boo
 
 	fmt.Fprintln(os.Stderr, "Removing worktree...")
 	if err := wt.RemoveWorktree(wtPath, true); err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Failed to remove worktree", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Failed to remove worktree", err.Error(), "")
 	}
 	fmt.Fprintf(os.Stderr, "Deleted worktree: %s%s%s\n", wt.ColorGreen, name, wt.ColorReset)
 
@@ -383,7 +388,7 @@ func handleDeleteByName(session *wt.MenuSession, name string, nonInteractive boo
 func handleDeleteMultiple(session *wt.MenuSession, names []string, nonInteractive bool, deleteBranch, deleteRemote, stashMode string, dryRun bool) error {
 	ctx, err := wt.GetRepoContext()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
 	}
 
 	// If running from inside a worktree that may be deleted, chdir to main repo
@@ -391,7 +396,7 @@ func handleDeleteMultiple(session *wt.MenuSession, names []string, nonInteractiv
 	// change the process working directory either.
 	if wt.IsWorktree() && !dryRun {
 		if err := os.Chdir(ctx.RepoRoot); err != nil {
-			wt.ExitWithError(wt.ExitGeneralError, "Cannot change to main repo",
+			return wt.ReturnError(wt.ExitGeneralError, "Cannot change to main repo",
 				fmt.Sprintf("Failed to cd to %s", ctx.RepoRoot),
 				"Check if the main repository still exists")
 		}
@@ -399,7 +404,7 @@ func handleDeleteMultiple(session *wt.MenuSession, names []string, nonInteractiv
 
 	entries, err := listWorktreeEntries()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
 	}
 
 	// Build lookup map: name -> rawEntry (excluding main worktree)
@@ -448,7 +453,7 @@ func handleDeleteMultiple(session *wt.MenuSession, names []string, nonInteractiv
 				"No worktree with that name exists",
 				"Use 'wt list' to see available worktrees")
 		}
-		wt.Exit(wt.ExitGeneralError)
+		return wt.NewExitError(wt.ExitGeneralError)
 	}
 
 	// Display summary
@@ -509,21 +514,21 @@ func handleDeleteMultiple(session *wt.MenuSession, names []string, nonInteractiv
 func handleDeleteAll(session *wt.MenuSession, nonInteractive bool, deleteBranch, deleteRemote, stashMode string, dryRun bool) error {
 	ctx, err := wt.GetRepoContext()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
 	}
 
 	// If in a worktree, cd to main repo. Skipped under --dry-run (no removal
 	// happens, so the process working directory must not change either).
 	if wt.IsWorktree() && !dryRun {
 		if err := os.Chdir(ctx.RepoRoot); err != nil {
-			wt.ExitWithError(wt.ExitGeneralError, "Cannot change to main repo",
+			return wt.ReturnError(wt.ExitGeneralError, "Cannot change to main repo",
 				fmt.Sprintf("Failed to cd to %s", ctx.RepoRoot), "")
 		}
 	}
 
 	entries, err := listWorktreeEntries()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
 	}
 
 	// Collect non-main worktrees
@@ -608,7 +613,7 @@ func handleDeleteAll(session *wt.MenuSession, nonInteractive bool, deleteBranch,
 func handleDeleteStale(session *wt.MenuSession, staleValue string, nonInteractive bool, deleteBranch, deleteRemote, stashMode string, dryRun bool) error {
 	threshold, err := wt.ParseIdleThreshold(staleValue)
 	if err != nil {
-		wt.ExitWithError(wt.ExitInvalidArgs,
+		return wt.ReturnError(wt.ExitInvalidArgs,
 			"Invalid --stale threshold",
 			err.Error(),
 			"Use a day-suffixed integer, e.g. --stale=30d")
@@ -616,12 +621,12 @@ func handleDeleteStale(session *wt.MenuSession, staleValue string, nonInteractiv
 
 	ctx, err := wt.GetRepoContext()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
 	}
 
 	entries, err := listWorktreeEntries()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
 	}
 
 	now := time.Now()
@@ -654,12 +659,12 @@ func formatThreshold(d time.Duration) string {
 func handleDeleteMenu(session *wt.MenuSession, nonInteractive bool, deleteBranch, deleteRemote, stashMode string, dryRun bool) error {
 	ctx, err := wt.GetRepoContext()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
 	}
 
 	entries, err := listWorktreeEntries()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
 	}
 
 	type wtOption struct {
@@ -817,7 +822,7 @@ func handleUncommittedChanges(session *wt.MenuSession, wtName, stashMode string,
 		fmt.Fprintln(os.Stderr, "Discarding changes...")
 	case 0:
 		fmt.Fprintln(os.Stderr, "Cancelled.")
-		wt.Exit(wt.ExitSuccess)
+		return wt.NewExitError(wt.ExitSuccess)
 	}
 	return nil
 }
@@ -862,7 +867,7 @@ func handleUnpushedCommits(session *wt.MenuSession, branch string, nonInteractiv
 	}
 	if choice == 0 {
 		fmt.Fprintln(os.Stderr, "Cancelled.")
-		wt.Exit(wt.ExitSuccess)
+		return wt.NewExitError(wt.ExitSuccess)
 	}
 	return nil
 }

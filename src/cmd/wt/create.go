@@ -95,14 +95,14 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 
 			// fail is the single failure exit for RunE: the structured error goes
 			// to stderr as always, and under --json the failure document goes to
-			// stdout (exactly one document on every exit path). It exits the
-			// process with code.
-			fail := func(code int, what, why, fix string) {
+			// stdout (exactly one document on every exit path). It returns a
+			// silent ExitCodeError carrying code.
+			fail := func(code int, what, why, fix string) error {
 				wt.PrintError(what, why, fix)
 				if jsonOut {
 					printFailure(code, what, nil)
 				}
-				wt.Exit(code)
+				return wt.NewExitError(code)
 			}
 
 			// --json implies --non-interactive and defaults --open to skip; an
@@ -110,7 +110,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			// to stdout or prompt, and stdout is reserved for the one document).
 			if jsonOut {
 				if (cmd.Flags().Changed("open") || cmd.Flags().Changed("worktree-open")) && worktreeOpen != "skip" {
-					fail(wt.ExitInvalidArgs,
+					return fail(wt.ExitInvalidArgs,
 						fmt.Sprintf("--json cannot be combined with --open %s", worktreeOpen),
 						"--json reserves stdout for one JSON document; opening an app can write to stdout or prompt",
 						"Drop --open (it defaults to skip under --json), or drop --json")
@@ -143,11 +143,13 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			}
 
 			tempMode := cmd.Flags().Changed("temp")
-			checkModeConflicts(fail, tempMode, branchArg, checkout, reuse, base, cmd.Flags().Changed("pr"), initFlag, noInit)
+			if err := checkModeConflicts(fail, tempMode, branchArg, checkout, reuse, base, cmd.Flags().Changed("pr"), initFlag, noInit); err != nil {
+				return err
+			}
 
 			// Validate --reuse requires --name
 			if reuse && worktreeName == "" {
-				fail(wt.ExitInvalidArgs,
+				return fail(wt.ExitInvalidArgs,
 					"--reuse requires --name",
 					"--reuse only works with an explicit worktree name",
 					"Example: wt create --reuse --name my-feature branch-name")
@@ -160,25 +162,25 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			// its branch and a --reuse miss starts at HEAD, which a fetch never
 			// moves.
 			if checkout != "" && branchArg != "" {
-				fail(wt.ExitInvalidArgs,
+				return fail(wt.ExitInvalidArgs,
 					"--checkout cannot be combined with a positional branch argument",
 					"The positional creates a new branch; --checkout checks out an existing one",
 					"Use one of: wt create <new-branch> | wt create --checkout <existing-branch>")
 			}
 			if checkout != "" && base != "" {
-				fail(wt.ExitInvalidArgs,
+				return fail(wt.ExitInvalidArgs,
 					"--base cannot be combined with --checkout",
 					"--base is the start-point for a NEW branch; --checkout targets an existing branch",
 					"Drop --base, or create a new branch: wt create <name> --base <ref>")
 			}
 			if reuse && base != "" {
-				fail(wt.ExitInvalidArgs,
+				return fail(wt.ExitInvalidArgs,
 					"--reuse and --base cannot be combined",
 					"--reuse keeps the existing worktree's branch, so a start-point has nothing to apply to",
 					"Drop --base, or drop --reuse to create a new worktree")
 			}
 			if reuse && fetch {
-				fail(wt.ExitInvalidArgs,
+				return fail(wt.ExitInvalidArgs,
 					"--reuse and --fetch cannot be combined",
 					"--reuse keeps the existing worktree's branch, and a new worktree from --reuse starts at HEAD, so there is no base for --fetch to refresh",
 					"Drop --fetch, or drop --reuse to create a new worktree (wt create --name <name> --base origin/<branch> --fetch)")
@@ -191,31 +193,31 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			// to a bare create.
 			if cmd.Flags().Changed("pr") {
 				if !prNumberPattern.MatchString(pr) {
-					fail(wt.ExitInvalidArgs,
+					return fail(wt.ExitInvalidArgs,
 						fmt.Sprintf("Invalid --pr value: %s", pr),
 						"--pr takes a pull request number",
 						"Example: wt create --pr 42")
 				}
 				if branchArg != "" {
-					fail(wt.ExitInvalidArgs,
+					return fail(wt.ExitInvalidArgs,
 						"--pr cannot be combined with a positional branch argument",
 						"--pr checks out the PR's existing head branch; the positional creates a new branch",
 						"Use one of: wt create <new-branch> | wt create --pr <n>")
 				}
 				if base != "" {
-					fail(wt.ExitInvalidArgs,
+					return fail(wt.ExitInvalidArgs,
 						"--base cannot be combined with --pr",
 						"--base is the start-point for a NEW branch; --pr targets the PR's existing head branch",
 						"Drop --base, or create a new branch: wt create <name> --base <ref>")
 				}
 				if checkout != "" {
-					fail(wt.ExitInvalidArgs,
+					return fail(wt.ExitInvalidArgs,
 						"--pr cannot be combined with --checkout",
 						"Both select an existing branch to check out",
 						"Use one of: wt create --pr <n> | wt create --checkout <branch>")
 				}
 				if reuse {
-					fail(wt.ExitInvalidArgs,
+					return fail(wt.ExitInvalidArgs,
 						"--pr cannot be combined with --reuse",
 						"--reuse keeps an existing worktree's branch, so there is no PR head to check out",
 						"Drop --reuse, or reuse by name: wt create --reuse --name <name>")
@@ -224,7 +226,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 
 			// Validate git repo
 			if err := wt.ValidateGitRepo(); err != nil {
-				fail(wt.ExitGitError,
+				return fail(wt.ExitGitError,
 					"Not a git repository",
 					"This command requires a git repository",
 					"Navigate to a git repository and try again")
@@ -232,7 +234,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 
 			ctx, err := wt.GetRepoContext()
 			if err != nil {
-				fail(wt.ExitGeneralError,
+				return fail(wt.ExitGeneralError,
 					"Not a git repository",
 					"This command must be run from within a git repository",
 					"Navigate to a git repository and try again")
@@ -245,17 +247,17 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				head, err := wt.ResolvePRHead(pr)
 				switch {
 				case errors.Is(err, wt.ErrGhNotFound):
-					fail(wt.ExitGeneralError,
+					return fail(wt.ExitGeneralError,
 						"GitHub CLI (gh) not found",
 						"--pr resolves the pull request's head branch with gh",
 						"Install gh (https://cli.github.com) and run gh auth login, or use: wt create --checkout <branch>")
 				case errors.Is(err, wt.ErrPRCrossRepository):
-					fail(wt.ExitInvalidArgs,
+					return fail(wt.ExitInvalidArgs,
 						fmt.Sprintf("PR #%s is from a fork (head branch '%s')", pr, head.Branch),
 						"--pr only supports pull requests whose head branch is in this repository",
 						"Add the fork as a remote and use --checkout")
 				case err != nil:
-					fail(wt.ExitGeneralError,
+					return fail(wt.ExitGeneralError,
 						fmt.Sprintf("Could not resolve PR #%s", pr),
 						err.Error(),
 						"Check the PR number and that gh is authenticated (gh auth status)")
@@ -279,7 +281,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				}
 				remote := wt.RemoteForRef(fetchRef)
 				if err := wt.FetchRemote(remote); err != nil {
-					fail(wt.ExitGitError,
+					return fail(wt.ExitGitError,
 						fmt.Sprintf("Failed to fetch remote '%s'", remote),
 						err.Error(),
 						"Check the remote URL and your network/credentials (git remote -v), or drop --fetch to use the local ref")
@@ -292,7 +294,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			if tempMode {
 				tempSHA, err = wt.ResolveCommit(temp)
 				if err != nil {
-					fail(wt.ExitInvalidArgs,
+					return fail(wt.ExitInvalidArgs,
 						fmt.Sprintf("Invalid --temp ref: %s", temp),
 						fmt.Sprintf("'%s' does not resolve to a commit", temp),
 						"Provide a valid branch name, tag, or commit SHA")
@@ -303,8 +305,18 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			rb := wt.NewRollback()
 			sigCh := make(chan os.Signal, 1)
 			signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+			var stopSigOnce sync.Once
+			stopSig := func() {
+				stopSigOnce.Do(func() {
+					signal.Stop(sigCh)
+					close(sigCh)
+				})
+			}
+			defer stopSig()
 			go func() {
-				<-sigCh
+				if _, ok := <-sigCh; !ok {
+					return
+				}
 				if jsonOut {
 					// stdout is reserved for the one document: emit the
 					// interrupted failure instead of the framing newline.
@@ -331,7 +343,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			}
 			if branchToValidate != "" {
 				if err := wt.ValidateBranchName(branchToValidate); err != nil {
-					fail(wt.ExitInvalidArgs,
+					return fail(wt.ExitInvalidArgs,
 						"Invalid branch name",
 						fmt.Sprintf("Branch name '%s' contains invalid characters", branchToValidate),
 						"Use alphanumeric characters, hyphens, and single slashes")
@@ -349,7 +361,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				if base != "" {
 					sha, err := wt.ResolveCommit(base)
 					if err != nil {
-						fail(wt.ExitInvalidArgs,
+						return fail(wt.ExitInvalidArgs,
 							fmt.Sprintf("Invalid --base ref: %s", base),
 							fmt.Sprintf("'%s' does not resolve to a valid git object", base),
 							"Provide a valid branch name, tag, or commit SHA")
@@ -358,7 +370,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				} else {
 					sha, err := wt.ResolveCommit("HEAD")
 					if err != nil {
-						fail(wt.ExitGitError,
+						return fail(wt.ExitGitError,
 							"Failed to resolve HEAD",
 							err.Error(),
 							"Make an initial commit first, or pass --base <ref>")
@@ -385,14 +397,14 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 					"Abort",
 				}, -1)
 				if err != nil {
-					fail(wt.ExitGeneralError, "Menu error", err.Error(), "")
+					return fail(wt.ExitGeneralError, "Menu error", err.Error(), "")
 				}
 				switch choice {
 				case 1: // continue
 				case 2:
 					stashID, err := wt.StashCreate("wt-create: pre-creation stash")
 					if err != nil {
-						fail(wt.ExitGeneralError,
+						return fail(wt.ExitGeneralError,
 							"Failed to create stash",
 							err.Error(),
 							"Resolve any repository issues and try again")
@@ -414,7 +426,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			case tempMode:
 				suggestedName, err = wt.GenerateUniqueNameWithPrefix(ctx.WorktreesDir, wt.TempNamePrefix, 10)
 				if err != nil {
-					fail(wt.ExitRetryExhausted,
+					return fail(wt.ExitRetryExhausted,
 						"Could not find unique worktree name",
 						"All 10 random name attempts collided with existing worktrees",
 						fmt.Sprintf("Remove some worktrees from %s or increase retries", ctx.WorktreesDir))
@@ -426,7 +438,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			default:
 				suggestedName, err = wt.GenerateUniqueName(ctx.WorktreesDir, 10)
 				if err != nil {
-					fail(wt.ExitRetryExhausted,
+					return fail(wt.ExitRetryExhausted,
 						"Could not find unique worktree name",
 						"All 10 random name attempts collided with existing worktrees",
 						fmt.Sprintf("Remove some worktrees from %s or increase retries", ctx.WorktreesDir))
@@ -481,7 +493,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 					fmt.Println(existingWtPath)
 					return nil
 				}
-				fail(wt.ExitGeneralError,
+				return fail(wt.ExitGeneralError,
 					fmt.Sprintf("Worktree '%s' already exists", finalName),
 					fmt.Sprintf("A worktree with this name already exists at %s/%s", ctx.WorktreesDir, finalName),
 					"Remove the existing worktree or use a different branch name")
@@ -538,28 +550,30 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 
 			// failIfSetUpstream maps a post-add set-upstream failure (already
 			// rolled back by internal/worktree) to its own exit-3 copy.
-			failIfSetUpstream := func(err error) {
+			failIfSetUpstream := func(err error) error {
 				var upErr *wt.SetUpstreamError
 				if errors.As(err, &upErr) {
 					why, _, _ := strings.Cut(upErr.Output, "\n")
-					fail(wt.ExitGitError,
+					return fail(wt.ExitGitError,
 						fmt.Sprintf("Failed to set upstream '%s' for branch '%s'", upErr.Upstream, upErr.Branch),
 						why,
 						"Check that .git/config is writable (no stale config.lock), then retry")
 				}
+				return nil
 			}
 
 			// failIfRecordBase maps a post-add record-base failure (already
 			// rolled back by internal/worktree) to its own exit-3 copy.
-			failIfRecordBase := func(err error) {
+			failIfRecordBase := func(err error) error {
 				var recErr *wt.RecordBaseError
 				if errors.As(err, &recErr) {
 					why, _, _ := strings.Cut(recErr.Output, "\n")
-					fail(wt.ExitGitError,
+					return fail(wt.ExitGitError,
 						fmt.Sprintf("Failed to record base for branch '%s'", recErr.Branch),
 						why,
 						"Check that .git/config is writable (no stale config.lock), then retry")
 				}
+				return nil
 			}
 
 			// The upstream git would have auto-tracked had it been given the ref
@@ -577,7 +591,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			case tempMode:
 				wtPath, err = wt.CreateTempWorktree(tempSHA, finalName, ctx, rb)
 				if err != nil {
-					fail(wt.ExitGitError, "Failed to create worktree", err.Error(),
+					return fail(wt.ExitGitError, "Failed to create worktree", err.Error(),
 						"Check that the commit is reachable and the worktrees directory is writable")
 				}
 				createdSummaryBranch = wt.DetachedBranchLabel
@@ -585,18 +599,18 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				wtPath, err = wt.CheckoutBranchWorktree(checkout, finalName, ctx, rb)
 				if err != nil {
 					if errors.Is(err, wt.ErrBranchNotFound) && pr != "" {
-						fail(wt.ExitInvalidArgs,
+						return fail(wt.ExitInvalidArgs,
 							fmt.Sprintf("PR #%s head branch '%s' not found", pr, checkout),
 							"The branch exists neither locally nor on origin",
 							fmt.Sprintf("Fetch it yourself, or check the PR: gh pr view %s", pr))
 					}
 					if errors.Is(err, wt.ErrBranchNotFound) {
-						fail(wt.ExitInvalidArgs,
+						return fail(wt.ExitInvalidArgs,
 							fmt.Sprintf("Branch '%s' not found", checkout),
 							"--checkout requires an existing local or remote branch",
 							fmt.Sprintf("To create a new branch: wt create %s [--base <ref>]", checkout))
 					}
-					fail(wt.ExitGitError, "Failed to create worktree", err.Error(),
+					return fail(wt.ExitGitError, "Failed to create worktree", err.Error(),
 						"The branch may already be checked out in another worktree")
 				}
 				createdSummaryBranch = checkout
@@ -604,23 +618,31 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				wtPath, err = wt.CreateNewBranchWorktree(branchArg, finalName, ctx, rb, baseRefLabel, baseSHA, baseUpstream)
 				if err != nil {
 					if errors.Is(err, wt.ErrBranchExists) {
-						fail(wt.ExitInvalidArgs,
+						return fail(wt.ExitInvalidArgs,
 							fmt.Sprintf("Branch '%s' already exists", branchArg),
 							"The positional argument only creates new branches",
 							fmt.Sprintf("To put a worktree on the existing branch: wt create --checkout %s", branchArg))
 					}
-					failIfSetUpstream(err)
-					failIfRecordBase(err)
-					fail(wt.ExitGitError, "Failed to create worktree", err.Error(),
+					if fe := failIfSetUpstream(err); fe != nil {
+						return fe
+					}
+					if fe := failIfRecordBase(err); fe != nil {
+						return fe
+					}
+					return fail(wt.ExitGitError, "Failed to create worktree", err.Error(),
 						"The branch may already be checked out in another worktree")
 				}
 				createdSummaryBranch = branchArg
 			default:
 				wtPath, err = wt.CreateExploratoryWorktree(finalName, ctx, rb, baseRefLabel, baseSHA, baseUpstream)
 				if err != nil {
-					failIfSetUpstream(err)
-					failIfRecordBase(err)
-					fail(wt.ExitGitError, "Failed to create worktree", err.Error(),
+					if fe := failIfSetUpstream(err); fe != nil {
+						return fe
+					}
+					if fe := failIfRecordBase(err); fe != nil {
+						return fe
+					}
+					return fail(wt.ExitGitError, "Failed to create worktree", err.Error(),
 						"Check if the branch already exists or if there are permission issues")
 				}
 				createdSummaryBranch = finalName
@@ -650,11 +672,11 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			// exitInitFailed ends the run for an init failure with the worktree
 			// kept: exit 7, and under --json the failure document carries the
 			// kept worktree's receipt.
-			exitInitFailed := func(initErr error) {
+			exitInitFailed := func(initErr error) error {
 				if jsonOut {
 					printFailure(wt.ExitInitFailed, wt.InitFailureMessage(initErr), &receipt)
 				}
-				wt.Exit(wt.ExitInitFailed)
+				return wt.NewExitError(wt.ExitInitFailed)
 			}
 
 			// Setup
@@ -735,14 +757,12 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				// Best-effort restore: a panic/early-return safety net. The
 				// single explicit reclaim below (run unconditionally after the
 				// init call, before the banner / open-anyway prompt / Open menu)
-				// is the load-bearing one — every init-failure path either
-				// os.Exits (non-interactive) or falls through to Open, and
-				// os.Exit skips deferred funcs, so this defer only actually
-				// fires on a non-os.Exit return or a panic in this block. (The
-				// pre-init SIGINT handler's exit-130 path runs before this defer
-				// is installed and before any foreground was captured, so it has
-				// nothing to reclaim.) It never blocks rollback or changes exit
-				// codes.
+				// is the load-bearing one so TTY writes after init cannot
+				// SIGTTOU; this defer also fires on any error return or panic in
+				// this block. (The pre-init SIGINT handler's exit-130 path runs
+				// before this defer is installed and before any foreground was
+				// captured, so it has nothing to reclaim.) It never blocks
+				// rollback or changes exit codes.
 				if reclaimTTY {
 					defer reclaimTerminalForeground(ttyFd, wtPgid)
 				}
@@ -753,8 +773,9 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				// Ctrl-C while init is running means "stop this script", not
 				// "nuke the worktree". Keep this window tight: NO I/O or user
 				// prompts between this point and the new handler being
-				// installed. The previous signal.Notify above is overridden
-				// by signal.Reset.
+				// installed. Stop and close the previous sigCh so its listener
+				// goroutine exits cleanly before installing initSigCh.
+				stopSig()
 				signal.Reset(syscall.SIGINT, syscall.SIGTERM)
 				var initCmdPtr atomic.Pointer[exec.Cmd]
 				initSigCh := make(chan os.Signal, 1)
@@ -823,7 +844,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 						// the initFailed check.
 					} else {
 						// Non-interactive: exit 7 immediately, no prompt, no Open.
-						exitInitFailed(initErr)
+						return exitInitFailed(initErr)
 					}
 				}
 			}
@@ -884,7 +905,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			rb.Disarm()
 			// Rollback is over: a late SIGINT/SIGTERM must not run the rollback
 			// handler (or print the 130 document) for a worktree that is kept.
-			signal.Stop(sigCh)
+			stopSig()
 
 			// Init-failure override: when the interactive open-anyway path
 			// fell through to Open, the process MUST still exit
@@ -893,7 +914,7 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 			// This is the single exit point for the open-anyway path; it runs
 			// regardless of whether the open succeeded or the user chose No.
 			if initFailed {
-				exitInitFailed(initFailedErr)
+				return exitInitFailed(initFailedErr)
 			}
 
 			// Output the worktree path as the last line. This runs on every
@@ -942,48 +963,49 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 	return cmd
 }
 
-// checkModeConflicts exits ExitInvalidArgs when --temp is combined with a flag
+// checkModeConflicts returns ExitInvalidArgs when --temp is combined with a flag
 // or argument that selects a different creation mode, or when --init and
 // --no-init contradict each other. It runs before any git work so a rejected
 // invocation creates nothing. fail is create's failure exit (stderr error plus
 // the --json failure document).
-func checkModeConflicts(fail func(code int, what, why, fix string), tempMode bool, branchArg, checkout string, reuse bool, base string, prSet, initFlag, noInit bool) {
+func checkModeConflicts(fail func(code int, what, why, fix string) error, tempMode bool, branchArg, checkout string, reuse bool, base string, prSet, initFlag, noInit bool) error {
 	if initFlag && noInit {
-		fail(wt.ExitInvalidArgs,
+		return fail(wt.ExitInvalidArgs,
 			"--init cannot be combined with --no-init",
 			"--init opts in to the init script for --temp; --no-init skips it",
 			"Pass one of --init or --no-init")
 	}
 	if !tempMode {
-		return
+		return nil
 	}
 	switch {
 	case branchArg != "":
-		fail(wt.ExitInvalidArgs,
+		return fail(wt.ExitInvalidArgs,
 			"--temp cannot be combined with a positional branch argument",
 			"--temp creates a detached worktree with no branch; the positional names a new branch",
 			"Use one of: wt create <new-branch> | wt create --temp <ref>")
 	case checkout != "":
-		fail(wt.ExitInvalidArgs,
+		return fail(wt.ExitInvalidArgs,
 			"--temp cannot be combined with --checkout",
 			"--temp creates a detached worktree; --checkout puts a worktree on an existing branch",
 			"Use one of: wt create --checkout <branch> | wt create --temp <ref>")
 	case reuse:
-		fail(wt.ExitInvalidArgs,
+		return fail(wt.ExitInvalidArgs,
 			"--temp cannot be combined with --reuse",
 			"A temp worktree is always freshly created; --reuse returns an existing one",
 			"Drop --reuse, or reuse by name without --temp: wt create --reuse --name <name>")
 	case base != "":
-		fail(wt.ExitInvalidArgs,
+		return fail(wt.ExitInvalidArgs,
 			"--temp cannot be combined with --base",
 			"--temp's <ref> is already the commit to detach at; --base is the start-point for a NEW branch",
 			"Pass the commit to --temp directly: wt create --temp <ref>")
 	case prSet:
-		fail(wt.ExitInvalidArgs,
+		return fail(wt.ExitInvalidArgs,
 			"--temp cannot be combined with --pr",
 			"--pr checks out the PR's head branch; --temp detaches at a commit",
 			"For a detached worktree at a PR head, pass its SHA: wt create --temp <sha>")
 	}
+	return nil
 }
 
 // jsonDocGuard lets exactly one `--json` document be printed per run.

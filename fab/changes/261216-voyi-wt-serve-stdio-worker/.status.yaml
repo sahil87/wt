@@ -1,0 +1,58 @@
+id: voyi
+name: 261216-voyi-wt-serve-stdio-worker
+created: 2026-12-16T15:31:26Z
+created_by: sahil-noon
+change_type: feat
+issues: []
+progress:
+    intake: done
+    apply: done
+    review: done
+    hydrate: done
+    ship: done
+    review-pr: pending
+plan:
+    generated: true
+    task_count: 5
+    acceptance_count: 15
+    acceptance_completed: 15
+confidence:
+    certain: 5
+    confident: 1
+    tentative: 0
+    unresolved: 0
+    score: 4.9
+    fuzzy: true
+    dimensions:
+        signal: 85.0
+        reversibility: 83.3
+        competence: 91.7
+        disambiguation: 89.2
+stage_metrics:
+    intake: {started_at: "2026-12-16T15:31:26Z", driver: fab-new, iterations: 1, completed_at: "2026-12-16T17:23:28Z", first_started_at: "2026-12-16T15:31:26Z", active_s: 97}
+    apply: {started_at: "2026-12-16T17:42:38Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-16T17:43:51Z", first_started_at: "2026-12-16T17:23:28Z", active_s: 707}
+    review: {started_at: "2026-12-16T17:43:51Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-16T17:45:32Z", first_started_at: "2026-12-16T17:34:02Z", active_s: 617}
+    hydrate: {started_at: "2026-12-16T17:45:32Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-16T17:47:04Z", first_started_at: "2026-12-16T17:45:32Z", active_s: 92}
+    ship: {started_at: "2026-12-16T17:47:04Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-16T17:48:13Z", first_started_at: "2026-12-16T17:47:04Z", active_s: 69}
+prs:
+    - https://github.com/sahil87/wt/pull/78
+change_type_source: explicit
+base_branch: main
+true_impact:
+    added: 1921
+    deleted: 200
+    net: 1721
+    excluding:
+        added: 1318
+        deleted: 183
+        net: 1135
+    tests:
+        added: 648
+        deleted: 12
+        net: 636
+    computed_at: "2026-12-16T17:48:13Z"
+    computed_at_stage: ship
+summary: Add hidden wt serve --stdio NDJSON v1 worker, newRootCmd() factory, and *wt.ExitCodeError subcommand return path
+# base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
+# true_impact: lazily created on first stage-finish that computes it (no placeholder here).
+last_updated: 2026-12-16T17:48:13Z

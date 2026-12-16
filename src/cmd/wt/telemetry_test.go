@@ -146,9 +146,10 @@ func TestWithPing_CountsUseAndSkipsPlumbing(t *testing.T) {
 		{"help-dump", []string{"help-dump"}, 0},
 		{"update", []string{"update", "--skip-brew-update"}, 0},
 		{"skill", []string{"skill"}, 0},
-		// wt's one addition (notUse).
+		// wt's own additions (notUse).
 		{"app registry", []string{"open", "--list", "--json"}, 0},
 		{"app registry, flags reversed", []string{"open", "--json", "--list"}, 0},
+		{"stdio worker plumbing", []string{"serve", "--stdio"}, 0},
 		// Use, including what other tools run on the user's behalf.
 		{"human app table", []string{"open", "--list"}, 1},
 		{"launch delegated by another tool", []string{"open", "/some/dir", "-a", "code"}, 1},
@@ -258,10 +259,47 @@ func TestExit_NoBareOsExit(t *testing.T) {
 	}
 }
 
-// TestNotUse_OnlyTheAppRegistry pins what is left of wt's own filter. `skill`
-// and a leading `-v` are the library's to skip (telemetry.Housekeeping), so
-// notUse answers for the app registry alone.
-func TestNotUse_OnlyTheAppRegistry(t *testing.T) {
+// TestExit_NoDirectSubcommandExit ensures no non-test file under cmd/wt calls
+// wt.Exit or wt.ExitWithError. Subcommands must return *wt.ExitCodeError via
+// RunE so `wt serve --stdio` can capture typed exit codes without terminating
+// the persistent worker process (only wt.ExitNow from signal handlers is
+// permitted).
+func TestExit_NoDirectSubcommandExit(t *testing.T) {
+	cmdDir := filepath.Join(mustGetModuleRoot(), "cmd", "wt")
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(cmdDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			pkg, ok := sel.X.(*ast.Ident)
+			if ok && pkg.Name == "wt" && (sel.Sel.Name == "Exit" || sel.Sel.Name == "ExitWithError") {
+				t.Errorf("%s: wt.%s terminates the process and would kill `wt serve --stdio` — return wt.NewExitError or wt.ReturnError instead", fset.Position(sel.Pos()), sel.Sel.Name)
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking %s: %v", cmdDir, err)
+	}
+}
+
+// TestNotUse_AppRegistryAndServe pins wt's own filter: `skill` and a leading
+// `-v` are the library's to skip (telemetry.Housekeeping), while notUse skips
+// the app registry (`open --list --json`) and hidden worker plumbing (`serve`).
+func TestNotUse_AppRegistryAndServe(t *testing.T) {
 	cases := []struct {
 		name string
 		args []string
@@ -269,6 +307,8 @@ func TestNotUse_OnlyTheAppRegistry(t *testing.T) {
 	}{
 		{"app registry", []string{"open", "--list", "--json"}, true},
 		{"app registry, flags reversed", []string{"open", "--json", "--list"}, true},
+		{"stdio worker", []string{"serve", "--stdio"}, true},
+		{"bare serve", []string{"serve"}, true},
 		{"human app table", []string{"open", "--list"}, false},
 		{"flags after --", []string{"open", "--", "--list", "--json"}, false},
 		{"skill, left to the library", []string{"skill"}, false},

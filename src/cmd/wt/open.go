@@ -53,19 +53,19 @@ accepted by "wt open <path> -a <id>". The detected default is marked with
 			// any cwd (external consumers may invoke it from anywhere).
 			if listFlag {
 				if target != "" {
-					wt.ExitWithError(wt.ExitInvalidArgs,
+					return wt.ReturnError(wt.ExitInvalidArgs,
 						"--list and a target are mutually exclusive",
 						"--list queries the detected apps; it does not open anything",
 						"Run 'wt open --list' with no target, or drop --list to open the target")
 				}
 				if appFlag != "" {
-					wt.ExitWithError(wt.ExitInvalidArgs,
+					return wt.ReturnError(wt.ExitInvalidArgs,
 						"--list and --app are mutually exclusive",
 						"--list queries the detected apps; --app launches one",
 						"Run 'wt open --list' to see valid --app values")
 				}
 				if goFlag {
-					wt.ExitWithError(wt.ExitInvalidArgs,
+					return wt.ReturnError(wt.ExitInvalidArgs,
 						"--list and --select are mutually exclusive",
 						"--list queries the detected apps; --select picks a worktree to launch",
 						"Run 'wt open --list' on its own")
@@ -73,7 +73,7 @@ accepted by "wt open <path> -a <id>". The detected default is marked with
 				return handleOpenList(jsonFlag)
 			}
 			if jsonFlag {
-				wt.ExitWithError(wt.ExitInvalidArgs,
+				return wt.ReturnError(wt.ExitInvalidArgs,
 					"--json requires --list",
 					"wt open has no JSON output surface besides the --list app registry",
 					"Run 'wt open --list --json'")
@@ -96,7 +96,7 @@ accepted by "wt open <path> -a <id>". The detected default is marked with
 				var err error
 				ctx, err = wt.GetRepoContext()
 				if err != nil {
-					wt.ExitWithError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
+					return wt.ReturnError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
 				}
 			}
 
@@ -122,7 +122,7 @@ accepted by "wt open <path> -a <id>". The detected default is marked with
 					// Don't fall through to name resolution — that would
 					// produce a misleading "name resolution requires a git
 					// repository" message. wt open is directory-only.
-					wt.ExitWithError(wt.ExitGeneralError,
+					return wt.ReturnError(wt.ExitGeneralError,
 						fmt.Sprintf("Cannot open '%s'", target),
 						"target exists but is not a directory; wt open accepts directories only",
 						"Pass a directory path or a worktree name (in a git repo)")
@@ -131,14 +131,14 @@ accepted by "wt open <path> -a <id>". The detected default is marked with
 					path, err := resolveWorktreeByName(target, ctx)
 					if err != nil {
 						if errors.Is(err, errWorktreeNotFound) {
-							wt.ExitWithError(wt.ExitGeneralError,
+							return wt.ReturnError(wt.ExitGeneralError,
 								fmt.Sprintf("Worktree '%s' not found", target),
 								"No worktree with that name and not an existing directory",
 								"Use 'wt list' to see available worktrees")
 						}
 						// listWorktreeEntries failed — a real git operation
 						// error; map to ExitGitError per launcher-contract.md §5.
-						wt.ExitWithError(wt.ExitGitError,
+						return wt.ReturnError(wt.ExitGitError,
 							"git worktree list failed",
 							err.Error(),
 							"Check 'git worktree list' from this repo")
@@ -149,7 +149,7 @@ accepted by "wt open <path> -a <id>". The detected default is marked with
 				default:
 					// Outside a git repo with a non-path arg: name resolution
 					// would require the worktree list, which isn't reachable.
-					wt.ExitWithError(wt.ExitGeneralError,
+					return wt.ReturnError(wt.ExitGeneralError,
 						fmt.Sprintf("Cannot open '%s'", target),
 						"name resolution requires a git repository",
 						"Example: wt open /absolute/path/to/dir")
@@ -159,7 +159,7 @@ accepted by "wt open <path> -a <id>". The detected default is marked with
 				var err error
 				wtPath, err = wt.CurrentWorktreeTopLevel()
 				if err != nil {
-					wt.ExitWithError(wt.ExitGeneralError, "Cannot determine worktree root", err.Error(), "")
+					return wt.ReturnError(wt.ExitGeneralError, "Cannot determine worktree root", err.Error(), "")
 				}
 				wtName = filepath.Base(wtPath)
 				repoName = ctx.RepoName
@@ -182,7 +182,7 @@ accepted by "wt open <path> -a <id>". The detected default is marked with
 				// No git context, no target — open cwd.
 				cwd, err := os.Getwd()
 				if err != nil {
-					wt.ExitWithError(wt.ExitGeneralError, "Cannot determine current directory", err.Error(), "")
+					return wt.ReturnError(wt.ExitGeneralError, "Cannot determine current directory", err.Error(), "")
 				}
 				wtPath = cwd
 				wtName = filepath.Base(wtPath)
@@ -301,7 +301,7 @@ func printOpenListTable(apps []wt.AppInfo, otherTargets int) error {
 // steals keystrokes.
 func openGo(target, appFlag string) error {
 	if wt.ValidateGitRepo() != nil {
-		wt.ExitWithError(wt.ExitGitError,
+		return wt.ReturnError(wt.ExitGitError,
 			"Not a git repository",
 			"wt open --select picks a worktree of the current repo and needs a git repository",
 			"Run it from inside a git repository, or use wt go --open")
@@ -309,7 +309,7 @@ func openGo(target, appFlag string) error {
 
 	ctx, err := wt.GetRepoContext()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
 	}
 
 	var wtPath, wtName string
@@ -318,12 +318,12 @@ func openGo(target, appFlag string) error {
 		path, resErr := resolveWorktreeByName(target, ctx)
 		if resErr != nil {
 			if errors.Is(resErr, errWorktreeNotFound) {
-				wt.ExitWithError(wt.ExitGeneralError,
+				return wt.ReturnError(wt.ExitGeneralError,
 					fmt.Sprintf("Worktree '%s' not found", target),
 					"No worktree with that name in this repository",
 					"Use 'wt list' to see available worktrees")
 			}
-			wt.ExitWithError(wt.ExitGitError,
+			return wt.ReturnError(wt.ExitGitError,
 				"git worktree list failed",
 				resErr.Error(),
 				"Check 'git worktree list' from this repo")
@@ -368,7 +368,7 @@ func openInNamedApp(appFlag, wtPath, repoName, wtName string) error {
 	if appFlag == "default" {
 		resolved, err = wt.ResolveDefaultApp(apps)
 		if err != nil {
-			wt.ExitWithError(wt.ExitGeneralError,
+			return wt.ReturnError(wt.ExitGeneralError,
 				"No default app detected",
 				"Could not determine a default application for the current environment",
 				"Use 'wt open' without --app to see the menu")
@@ -376,7 +376,7 @@ func openInNamedApp(appFlag, wtPath, repoName, wtName string) error {
 	} else {
 		resolved, err = wt.ResolveApp(appFlag, apps)
 		if err != nil {
-			wt.ExitWithError(wt.ExitGeneralError,
+			return wt.ReturnError(wt.ExitGeneralError,
 				fmt.Sprintf("Unknown app: %s", appFlag),
 				fmt.Sprintf("App '%s' is not available on this system", appFlag),
 				"Available apps can be seen with: wt open (then check the menu)")
@@ -390,7 +390,7 @@ func openInNamedApp(appFlag, wtPath, repoName, wtName string) error {
 		} else if strings.Contains(resolved.Cmd, "tmux") {
 			exitCode = wt.ExitTmuxWindowError
 		}
-		wt.ExitWithError(exitCode,
+		return wt.ReturnError(exitCode,
 			fmt.Sprintf("Failed to open in %s", resolved.Name),
 			openErr.Error(),
 			"Verify the application is running and retry")
@@ -440,7 +440,7 @@ func handleAppMenuWithSession(session *wt.MenuSession, wtPath, repoName, wtName 
 		} else if strings.Contains(selected.Cmd, "tmux") {
 			exitCode = wt.ExitTmuxWindowError
 		}
-		wt.ExitWithError(exitCode,
+		return wt.ReturnError(exitCode,
 			fmt.Sprintf("Failed to open in %s", selected.Name),
 			openErr.Error(),
 			"Verify the application is running and retry")
