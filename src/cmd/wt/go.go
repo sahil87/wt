@@ -52,7 +52,7 @@ Requires a git repository — worktree resolution walks the repo's worktree list
 			// Worktree resolution always requires a git repo (it walks the
 			// repo's worktree list). Mirrors open.go's --select gating.
 			if wt.ValidateGitRepo() != nil {
-				wt.ExitWithError(wt.ExitGitError,
+				return wt.ReturnError(wt.ExitGitError,
 					"Not a git repository",
 					"wt go resolves worktrees of the current repo and needs a git repository",
 					"Run wt go from inside a git repository")
@@ -60,7 +60,7 @@ Requires a git repository — worktree resolution walks the repo's worktree list
 
 			ctx, err := wt.GetRepoContext()
 			if err != nil {
-				wt.ExitWithError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
+				return wt.ReturnError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
 			}
 
 			var target string
@@ -77,13 +77,13 @@ Requires a git repository — worktree resolution walks the repo's worktree list
 				path, err := resolveWorktreeByName(target, ctx)
 				if err != nil {
 					if errors.Is(err, errWorktreeNotFound) {
-						wt.ExitWithError(wt.ExitGeneralError,
+						return wt.ReturnError(wt.ExitGeneralError,
 							fmt.Sprintf("Worktree '%s' not found", target),
 							"No worktree with that name in this repository",
 							"Use 'wt list' to see available worktrees")
 					}
 					// listWorktreeEntries failed — a real git operation error.
-					wt.ExitWithError(wt.ExitGitError,
+					return wt.ReturnError(wt.ExitGitError,
 						"git worktree list failed",
 						err.Error(),
 						"Check 'git worktree list' from this repo")
@@ -99,7 +99,7 @@ Requires a git repository — worktree resolution walks the repo's worktree list
 			// This refusal runs BEFORE any launch logic — it is selection's
 			// precondition, independent of --open.
 			if nonInteractive {
-				wt.ExitWithError(wt.ExitGeneralError,
+				return wt.ReturnError(wt.ExitGeneralError,
 					"No worktree specified",
 					"wt go with no name shows a selection menu, which has no non-interactive default",
 					"Pass a worktree name: wt go <name>")
@@ -165,7 +165,7 @@ func launchSelection(session *wt.MenuSession, openValue, path, repoName, wtName 
 // directly; cmd/ only maps the write failure to the typed exit code.
 func navigateTo(ctx *wt.RepoContext, path string) error {
 	if err := wt.NavigateTo(path, ctx.RepoName, wt.BranchForPath(path)); err != nil {
-		wt.ExitWithError(wt.ExitGeneralError,
+		return wt.ReturnError(wt.ExitGeneralError,
 			"Cannot write navigation target",
 			err.Error(),
 			"Check that WT_CD_FILE points to a writable path")

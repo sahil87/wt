@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	wt "github.com/sahil87/wt/internal/worktree"
@@ -15,9 +17,9 @@ func main() {
 	os.Exit(withPing(version, os.Args[1:], execute))
 }
 
-// execute builds the command tree, runs the invocation, and returns the
-// process exit code.
-func execute() int {
+// newRootCmd constructs a fresh Cobra command tree with no shared flag state
+// between invocations. Both execute() and `wt serve --stdio` call this factory.
+func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "wt",
 		Short: "Git worktree management — create, list, open, delete worktrees",
@@ -45,11 +47,32 @@ Shell wrapper (recommended):
 		updateCmd(),
 		skillCmd(),
 		helpDumpCmd(),
+		serveCmd(),
 	)
 
-	if err := root.Execute(); err != nil {
-		fmt.Fprintf(os.Stderr, "%s\n", err)
-		return wt.ExitGeneralError
+	return root
+}
+
+// mapRootError translates a root.Execute error into wt's process exit code and
+// writes any unprinted diagnostic to errOut.
+func mapRootError(err error, errOut io.Writer) int {
+	if err == nil {
+		return wt.ExitSuccess
 	}
-	return wt.ExitSuccess
+	var exitErr *wt.ExitCodeError
+	if errors.As(err, &exitErr) {
+		if !exitErr.Silent && exitErr.Err != nil {
+			fmt.Fprintf(errOut, "%s\n", exitErr.Err)
+		}
+		return exitErr.Code
+	}
+	fmt.Fprintf(errOut, "%s\n", err)
+	return wt.ExitGeneralError
+}
+
+// execute builds the command tree, runs the invocation, and returns the
+// process exit code.
+func execute() int {
+	root := newRootCmd()
+	return mapRootError(root.Execute(), os.Stderr)
 }

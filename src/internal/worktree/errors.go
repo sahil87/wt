@@ -120,6 +120,39 @@ func Warn(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "%sWarning:%s %s\n", ColorYellow, ColorReset, fmt.Sprintf(format, args...))
 }
 
+// ExitCodeError carries a typed CLI exit code returned from a Cobra RunE.
+// When Silent is true, the subcommand has already written its structured
+// diagnostic (e.g. via PrintError or PrintInitFailureBanner) to stderr and
+// the root handler MUST NOT print a duplicate error line.
+type ExitCodeError struct {
+	Code   int
+	Err    error
+	Silent bool
+}
+
+func (e *ExitCodeError) Error() string {
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return fmt.Sprintf("exit status %d", e.Code)
+}
+
+func (e *ExitCodeError) Unwrap() error { return e.Err }
+
+// NewExitError returns a silent ExitCodeError carrying the given typed exit code.
+func NewExitError(code int) error {
+	return &ExitCodeError{Code: code, Silent: true}
+}
+
+// ReturnError prints a structured WtError to stderr and returns a silent
+// ExitCodeError with code. Subcommand RunE handlers use this instead of
+// ExitWithError so the process is not terminated directly (allowing in-process
+// callers such as `wt serve --stdio` to capture the exit code cleanly).
+func ReturnError(code int, what, why, fix string) error {
+	PrintError(what, why, fix)
+	return &ExitCodeError{Code: code, Silent: true}
+}
+
 // ExitWithError prints a structured error and exits with the given code.
 func ExitWithError(code int, what, why, fix string) {
 	PrintError(what, why, fix)

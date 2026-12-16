@@ -87,32 +87,32 @@ it forks 2 git subprocesses per worktree (parallelized).`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if pathName != "" && jsonOut {
-				wt.ExitWithError(wt.ExitInvalidArgs,
+				return wt.ReturnError(wt.ExitInvalidArgs,
 					"--path and --json are mutually exclusive",
 					"Use one output mode at a time",
 					"Run 'wt list --help' for usage information")
 			}
 			if pathName != "" && statusFlag {
-				wt.ExitWithError(wt.ExitInvalidArgs,
+				return wt.ReturnError(wt.ExitInvalidArgs,
 					"--path and --status are mutually exclusive",
 					"--path skips enrichment; --status forces it",
 					"Run 'wt list --help' for usage information")
 			}
 			if pathName != "" && sortFlag != "" {
-				wt.ExitWithError(wt.ExitInvalidArgs,
+				return wt.ReturnError(wt.ExitInvalidArgs,
 					"--path and --sort are mutually exclusive",
 					"--path is a single-worktree lookup; ordering is meaningless",
 					"Run 'wt list --help' for usage information")
 			}
 			if sortFlag != "" && !isValidSort(sortFlag) {
-				wt.ExitWithError(wt.ExitInvalidArgs,
+				return wt.ReturnError(wt.ExitInvalidArgs,
 					fmt.Sprintf("Invalid --sort value: %q", sortFlag),
 					"--sort accepts: recent, name, branch",
 					"Run 'wt list --help' for usage information")
 			}
 
 			if err := wt.ValidateGitRepo(); err != nil {
-				wt.ExitWithError(wt.ExitGitError,
+				return wt.ReturnError(wt.ExitGitError,
 					"Not a git repository",
 					"This command requires a git repository",
 					"Navigate to a git repository and try again")
@@ -120,7 +120,7 @@ it forks 2 git subprocesses per worktree (parallelized).`,
 
 			ctx, err := wt.GetRepoContext()
 			if err != nil {
-				wt.ExitWithError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
+				return wt.ReturnError(wt.ExitGeneralError, "Cannot get repo context", err.Error(), "")
 			}
 
 			if pathName != "" {
@@ -134,7 +134,7 @@ it forks 2 git subprocesses per worktree (parallelized).`,
 				entries, err = listEntriesBasic(ctx)
 			}
 			if err != nil {
-				wt.ExitWithError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
+				return wt.ReturnError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
 			}
 
 			// Ordering is a deterministic post-step applied to the final slice,
@@ -334,7 +334,7 @@ func attachRecordedBases(entries []listEntry, bases map[string]wt.RecordedBase) 
 func handlePathLookup(name string, ctx *wt.RepoContext) error {
 	entries, err := listWorktreeEntries()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Cannot list worktrees", err.Error(), "")
 	}
 
 	for _, e := range entries {
@@ -348,11 +348,10 @@ func handlePathLookup(name string, ctx *wt.RepoContext) error {
 		}
 	}
 
-	wt.ExitWithError(wt.ExitGeneralError,
+	return wt.ReturnError(wt.ExitGeneralError,
 		fmt.Sprintf("Worktree '%s' not found", name),
 		"No worktree with that name in this repository",
 		"Use 'wt list' to see available worktrees")
-	return nil
 }
 
 func handleJSONOutput(entries []listEntry) error {

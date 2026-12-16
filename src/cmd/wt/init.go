@@ -21,7 +21,7 @@ If the init script doesn't exist, exits with guidance.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := wt.ValidateGitRepo(); err != nil {
-				wt.ExitWithError(wt.ExitGitError,
+				return wt.ReturnError(wt.ExitGitError,
 					"Not a git repository",
 					"This command requires a git repository",
 					"Navigate to a git repository and try again")
@@ -38,13 +38,13 @@ func runInitScript() error {
 	// Resolve main repo root using git-common-dir
 	out, err := exec.Command("git", "rev-parse", "--git-common-dir").Output()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Cannot determine git common dir", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Cannot determine git common dir", err.Error(), "")
 	}
 
 	gitCommonDir := strings.TrimSpace(string(out))
 	absPath, err := filepath.Abs(gitCommonDir)
 	if err != nil {
-		wt.ExitWithError(wt.ExitGeneralError, "Cannot resolve path", err.Error(), "")
+		return wt.ReturnError(wt.ExitGeneralError, "Cannot resolve path", err.Error(), "")
 	}
 	resolved, err := filepath.EvalSymlinks(absPath)
 	if err != nil {
@@ -56,7 +56,7 @@ func runInitScript() error {
 	// Get current toplevel (worktree or main repo)
 	topOut, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {
-		wt.ExitWithError(wt.ExitGitError, "Cannot determine toplevel", err.Error(), "")
+		return wt.ReturnError(wt.ExitGitError, "Cannot determine toplevel", err.Error(), "")
 	}
 	currentRoot := strings.TrimSpace(string(topOut))
 
@@ -135,7 +135,7 @@ func runInitScript() error {
 		// init-script output streamed to stderr above; we add a one-line
 		// trailer with the underlying error and exit.
 		fmt.Fprintf(os.Stderr, "\nInit script failed: %v\n", err)
-		wt.Exit(wt.ExitInitFailed)
+		return wt.NewExitError(wt.ExitInitFailed)
 	}
 
 	if reclaimTTY {

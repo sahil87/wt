@@ -54,18 +54,27 @@ func withPing(version string, args []string, run func() int) int {
 }
 
 // notUse reports whether args (os.Args[1:]) is another program asking wt
-// about itself, beyond the invocations the library already skips
-// (telemetry.Housekeeping: shell-init, completion, help-dump, update, skill,
-// --help, --version, and a leading -v). Everything else counts, including the
-// calls other tools make to get real work done: hop's `wt open <path>` and
-// `wt list --json`, fab's and HexoKit's `wt create`.
+// about itself or starting an internal worker, beyond the invocations the
+// library already skips (telemetry.Housekeeping: shell-init, completion,
+// help-dump, update, skill, --help, --version, and a leading -v). Everything
+// else counts, including the calls other tools make to get real work done:
+// hop's `wt open <path>` and `wt list --json`, fab's and HexoKit's `wt create`.
 //
-// wt's one rule of its own: `wt open --list --json` is the app registry
-// HexoKit's server reads to fill its own "open in" menu (launcher contract §2,
-// the query form). The human `wt open --list` table counts. The match is on
-// the documented spelling only; any other spelling of the flags counts as use.
+// wt's two rules of its own:
+//  1. `wt open --list --json` is the app registry HexoKit's server reads to
+//     fill its own "open in" menu (launcher contract §2, the query form). The
+//     human `wt open --list` table counts. The match is on the documented
+//     spelling only; any other spelling of the flags counts as use.
+//  2. `wt serve` (hidden internal NDJSON stdio worker) is daemon plumbing
+//     spawned by HexoKit (including to query `open --list --json`).
 func notUse(args []string) bool {
-	if len(args) == 0 || args[0] != openVerb {
+	if len(args) == 0 {
+		return false
+	}
+	if args[0] == serveVerb {
+		return true
+	}
+	if args[0] != openVerb {
 		return false
 	}
 	return hasFlag(args[1:], listFlag) && hasFlag(args[1:], jsonFlag)

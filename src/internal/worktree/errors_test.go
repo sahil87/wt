@@ -473,3 +473,60 @@ func TestExit_BeforeExitHook(t *testing.T) {
 		})
 	}
 }
+
+func TestExitCodeError(t *testing.T) {
+	t.Run("NewExitError", func(t *testing.T) {
+		err := NewExitError(ExitInvalidArgs)
+		var exitErr *ExitCodeError
+		if !errors.As(err, &exitErr) {
+			t.Fatalf("errors.As failed for %T", err)
+		}
+		if exitErr.Code != ExitInvalidArgs || !exitErr.Silent {
+			t.Errorf("got Code=%d Silent=%v, want Code=%d Silent=true", exitErr.Code, exitErr.Silent, ExitInvalidArgs)
+		}
+		if got := exitErr.Error(); got != "exit status 2" {
+			t.Errorf("Error() = %q, want %q", got, "exit status 2")
+		}
+		if exitErr.Unwrap() != nil {
+			t.Errorf("Unwrap() = %v, want nil", exitErr.Unwrap())
+		}
+	})
+
+	t.Run("wrapped Err", func(t *testing.T) {
+		sentinel := errors.New("boom")
+		err := &ExitCodeError{Code: ExitGitError, Err: sentinel}
+		if !errors.Is(err, sentinel) {
+			t.Errorf("errors.Is(err, sentinel) = false, want true")
+		}
+		if got := err.Error(); got != "boom" {
+			t.Errorf("Error() = %q, want %q", got, "boom")
+		}
+	})
+
+	t.Run("ReturnError writes WtError to stderr", func(t *testing.T) {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatalf("os.Pipe: %v", err)
+		}
+		origStderr := os.Stderr
+		os.Stderr = w
+		ret := ReturnError(ExitInvalidArgs, "bad arg", "missing value", "pass --foo")
+		w.Close()
+		os.Stderr = origStderr
+
+		buf := make([]byte, 4096)
+		n, _ := r.Read(buf)
+		r.Close()
+		gotStderr := string(buf[:n])
+
+		var exitErr *ExitCodeError
+		if !errors.As(ret, &exitErr) || exitErr.Code != ExitInvalidArgs || !exitErr.Silent {
+			t.Fatalf("ReturnError returned %#v, want silent ExitCodeError(%d)", ret, ExitInvalidArgs)
+		}
+		for _, want := range []string{"bad arg", "missing value", "pass --foo"} {
+			if !strings.Contains(gotStderr, want) {
+				t.Errorf("stderr missing %q:\n%s", want, gotStderr)
+			}
+		}
+	})
+}

@@ -18,13 +18,13 @@ func updateCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := update.Run(skipBrewUpdate, version, cmd.OutOrStdout(), cmd.ErrOrStderr())
 			// internal/update writes its own "brew not found" hint to errOut
-			// before returning ErrBrewNotFound. Exit directly with the typed
-			// exit code so the user sees only the single hint — bypassing both
-			// cobra's automatic error print and main.go's error formatter.
+			// before returning ErrBrewNotFound. Return a silent ExitCodeError so
+			// the user sees only the single hint — bypassing both cobra's
+			// automatic error print and main.go's error formatter.
 			// (Per spec Requirement: Brew-not-found handling, stderr must
 			// contain exactly one line.)
 			if errors.Is(err, update.ErrBrewNotFound) {
-				wt.Exit(wt.ExitGeneralError)
+				return wt.NewExitError(wt.ExitGeneralError)
 			}
 			return err
 		},

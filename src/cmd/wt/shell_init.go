@@ -52,21 +52,19 @@ eval-safe shell source; a missing or unsupported shell is a usage error
 (exit 2, message on stderr, nothing on stdout).`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Usage errors exit 2 (wt.ExitInvalidArgs) via the direct-exit
-			// pattern (as update.go does for ErrBrewNotFound): main.go maps
-			// RunE errors to ExitGeneralError (1), so returning an error here
-			// would emit the wrong code for a usage error. stdout MUST stay
-			// empty on these paths — it is eval'ed verbatim by shell profiles
-			// and by the `shll shell-init` composer.
+			// Usage errors exit 2 (wt.ExitInvalidArgs) via wt.ReturnError so
+			// mapRootError emits the typed code without a duplicate stderr line.
+			// stdout MUST stay empty on these paths — it is eval'ed verbatim by
+			// shell profiles and by the `shll shell-init` composer.
 			if len(args) == 0 {
-				wt.ExitWithError(wt.ExitInvalidArgs,
+				return wt.ReturnError(wt.ExitInvalidArgs,
 					"missing shell argument",
 					"wt shell-init requires the target shell so its output is valid source for that shell",
 					`run "wt shell-init zsh" or "wt shell-init bash"`)
 			}
 			shell := args[0]
 			if !supportedShells[shell] {
-				wt.ExitWithError(wt.ExitInvalidArgs,
+				return wt.ReturnError(wt.ExitInvalidArgs,
 					"unsupported shell \""+shell+"\"",
 					"wt shell-init supports zsh and bash only",
 					`run "wt shell-init zsh" or "wt shell-init bash"`)
