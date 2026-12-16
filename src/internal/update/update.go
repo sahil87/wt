@@ -1,4 +1,6 @@
-// Package update implements `wt update` — self-upgrade via Homebrew.
+// Package update implements `wt update` — self-upgrade by delegating up to
+// `shll update wt` when shll is available, with a `/Cellar/` Homebrew fallback
+// for standalone Homebrew-only hosts.
 //
 // The brew formula is referenced by its fully-qualified name (sahil87/tap/wt)
 // to avoid any ambiguity with same-named entries from other taps. This package
@@ -20,17 +22,25 @@ import (
 	"time"
 )
 
-// brewFormula is the fully-qualified tap formula. The fully-qualified form
-// disambiguates against any same-named formula or cask in Homebrew core.
-const brewFormula = "sahil87/tap/wt"
+const (
+	// shllToolName is the roster name passed to `shll update <tool>`.
+	shllToolName = "wt"
+	// toolkitURL is the centralized install pointer (Policy B of the toolkit
+	// install-composition standard).
+	toolkitURL = "https://hexokit.com"
+	// brewFormula is the fully-qualified tap formula used in the standalone
+	// Homebrew fallback. The fully-qualified form disambiguates against any
+	// same-named formula or cask in Homebrew core.
+	brewFormula = "sahil87/tap/wt"
+)
 
-// Bounds for the brew metadata calls. Per the toolkit update standard's
-// brew-handling clause, any bound must be generous (sized for a network
-// transfer, not a local command) and terminate gracefully — SIGTERM plus a
-// grace period, never SIGKILL. `brew upgrade` is deliberately unbounded (see
-// Run): brew can legitimately block for minutes, the call is interactive and
-// stream-inheriting, and Ctrl-C (SIGINT, which brew traps and unwinds)
-// remains the user's escape.
+// Bounds for the brew metadata calls in the Homebrew fallback. Per the toolkit
+// update standard's brew-handling clause, any bound must be generous (sized for
+// a network transfer, not a local command) and terminate gracefully — SIGTERM
+// plus a grace period, never SIGKILL. `brew upgrade` is deliberately unbounded
+// (see runBrewFallback): brew can legitimately block for minutes, the call is
+// interactive and stream-inheriting, and Ctrl-C (SIGINT, which brew traps and
+// unwinds) remains the user's escape.
 const (
 	brewUpdateTimeout = 5 * time.Minute
 	brewInfoTimeout   = 60 * time.Second
@@ -38,6 +48,38 @@ const (
 	// after the graceful SIGTERM before the runtime force-kills it.
 	brewGraceDelay = 10 * time.Second
 )
+
+// installKind classifies how the running `wt` binary was installed.
+type installKind int
+
+const (
+	installNone installKind = iota
+	installShll
+	installBrew
+)
+
+// ErrBrewNotFound is returned by Run when the `brew` executable cannot be
+// located on PATH during the Homebrew fallback. The cobra wrapper in cmd/wt
+// detects this sentinel and maps it to a typed exit so the user sees only the
+// single hint Run prints to errOut (and not a duplicate cobra-formatted error
+// line).
+var ErrBrewNotFound = errors.New("brew not found on PATH")
+
+// ErrShllNotFound is returned by Run when the binary is shll-managed but the
+// `shll` executable cannot be located on PATH. The cobra wrapper in cmd/wt
+// maps it to a typed exit without printing a duplicate error line.
+var ErrShllNotFound = errors.New("shll not found on PATH")
+
+// DelegatedExitError wraps a non-zero exit code from `shll update wt`. Because
+// shll already streamed its own diagnostics to stderr, the cobra wrapper in
+// cmd/wt exits directly with Code via wt.Exit without printing another error.
+type DelegatedExitError struct {
+	Code int
+}
+
+func (e *DelegatedExitError) Error() string {
+	return fmt.Sprintf("shll update exited with code %d", e.Code)
+}
 
 // newBoundedBrewCmd builds a context-bounded brew command that terminates
 // GRACEFULLY on expiry: ctx cancellation sends SIGTERM (trappable — brew can
@@ -55,44 +97,68 @@ func newBoundedBrewCmd(ctx context.Context, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// ErrBrewNotFound is returned by Run when the `brew` executable cannot be
-// located on PATH. The cobra wrapper in cmd/wt detects this sentinel and maps
-// it to a typed exit so the user sees only the single hint Run prints to
-// errOut (and not a duplicate cobra-formatted error line).
-var ErrBrewNotFound = errors.New("brew not found on PATH")
-
-// Run self-updates the wt binary via Homebrew.
+// Run self-updates the wt binary.
 //
-// skipBrewUpdate, when true, skips ONLY the internal `brew update` tap-metadata
-// refresh. Everything else is unchanged: the `brew info` version check, the
-// up-to-date short-circuit, and the interactive `brew upgrade` all run exactly
-// as in the default path. When false (the default, flag absent) Run behaves as
-// it did before this flag existed.
+// Dispatch order:
+//   - shll-managed (`shll/libexec` or `shll/bin`): delegates to `shll update wt`
+//     (returns ErrShllNotFound if `shll` is not on PATH).
+//   - Homebrew-installed (`/Cellar/`): delegates to `shll update wt` when `shll`
+//     is on PATH (migrating off Homebrew), otherwise falls back to the
+//     standalone Homebrew upgrade flow.
+//   - Neither (dev build / hand-placed binary): prints manual-update guidance
+//     to out and returns nil without invoking shll or brew.
 //
-// currentVersion is the binary's reported version (e.g. "v0.1.0"). The leading
-// "v" is stripped before comparison since `brew info` reports the bare form.
+// skipBrewUpdate is accepted as a no-op when delegating to `shll` (retained for
+// backward compatibility with older `shll` binaries passing
+// `--skip-brew-update`), and skips ONLY the internal `brew update` tap-metadata
+// refresh in the standalone Homebrew fallback.
 //
-// out and errOut receive only the WRAPPER messages this package emits ("Current
-// version:", "Already up to date", error hints, etc.). Subprocess stdout/stderr
-// from `brew update`, `brew info`, and `brew upgrade` is intentionally NOT
-// routed through these writers — `brew update` and `brew info` capture stdout
-// for parsing/discard while passing stderr through to os.Stderr; `brew upgrade`
-// inherits all three streams (os.Stdin, os.Stdout, os.Stderr) so brew's
-// tty-aware progress output renders inline. Callers in production should pass
-// os.Stdout / os.Stderr to keep the wrapper messages consistent with the
-// subprocess streams.
-//
-// Returns nil on success or no-op (not a brew install, already up to date).
-// Returns ErrBrewNotFound when brew is missing on PATH (callers should map
-// this to a typed exit so cobra does not double-print). Returns a wrapped
-// error for other brew failures.
+// currentVersion is the binary's reported version (e.g. "v0.1.0").
 func Run(skipBrewUpdate bool, currentVersion string, out, errOut io.Writer) error {
-	if !isBrewInstalled() {
-		fmt.Fprintf(out, "wt %s was not installed via Homebrew.\n", currentVersion)
-		fmt.Fprintln(out, "Update manually, or reinstall with: brew install "+brewFormula)
+	switch detectInstallKind() {
+	case installNone:
+		fmt.Fprintf(out, "wt %s was not installed via shll or Homebrew.\n", currentVersion)
+		fmt.Fprintf(out, "Upgrade it however you installed it, or install the toolkit via %s\n", toolkitURL)
 		return nil
+
+	case installShll:
+		shllPath, err := exec.LookPath("shll")
+		if err != nil {
+			fmt.Fprintln(errOut, "wt update: shll not found on PATH.")
+			return ErrShllNotFound
+		}
+		return delegateToShll(context.Background(), shllPath, out, errOut)
+
+	case installBrew:
+		if shllPath, err := exec.LookPath("shll"); err == nil {
+			return delegateToShll(context.Background(), shllPath, out, errOut)
+		}
+		return runBrewFallback(skipBrewUpdate, currentVersion, out, errOut)
 	}
 
+	return nil
+}
+
+// delegateToShll invokes `shll update wt`, streaming stdio cleanly and
+// propagating non-zero exit codes via *DelegatedExitError.
+func delegateToShll(ctx context.Context, shllPath string, out, errOut io.Writer) error {
+	cmd := exec.CommandContext(ctx, shllPath, "update", shllToolName)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = out
+	cmd.Stderr = errOut
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return &DelegatedExitError{Code: exitErr.ExitCode()}
+		}
+		return fmt.Errorf("shll update failed: %w", err)
+	}
+	return nil
+}
+
+// runBrewFallback runs the standalone Homebrew upgrade flow when the binary
+// lives under `/Cellar/` and `shll` is not on PATH.
+func runBrewFallback(skipBrewUpdate bool, currentVersion string, out, errOut io.Writer) error {
 	fmt.Fprintf(out, "Current version: %s\n", currentVersion)
 	fmt.Fprintln(out, "Checking for updates...")
 
@@ -179,29 +245,67 @@ func brewLatestVersion() (string, error) {
 	return info.Formulae[0].Versions.Stable, nil
 }
 
-// isBrewInstalled checks whether the running binary lives under a Cellar
-// directory, which is the canonical signature of a Homebrew install. The
-// symlink at /opt/homebrew/bin/wt (or /usr/local/bin/wt on Intel) resolves
-// through to .../Cellar/wt/<version>/bin/wt.
+// detectInstallKind resolves how the running `wt` binary was installed.
 //
-// Test seam: when WT_TEST_FORCE_BREW=1 is set in the environment, this returns
-// true unconditionally so tests can exercise the brew code paths without a real
-// Homebrew install (the `go test` binary never lives under /Cellar/). Mirrors
-// the WT_TEST_NO_LAUNCH=1 seam at internal/worktree/apps.go. The env var is
-// never set in production, so production behavior is unchanged.
-func isBrewInstalled() bool {
+// Test seams: WT_TEST_FORCE_SHLL=1 forces installShll and WT_TEST_FORCE_BREW=1
+// forces installBrew so tests can exercise every dispatch path without real
+// shll or Homebrew installs. Mirrors WT_TEST_NO_LAUNCH=1 at
+// internal/worktree/apps.go. Neither env var is set in production.
+func detectInstallKind() installKind {
+	if os.Getenv("WT_TEST_FORCE_SHLL") == "1" {
+		return installShll
+	}
 	if os.Getenv("WT_TEST_FORCE_BREW") == "1" {
-		return true
+		return installBrew
 	}
 	self, err := os.Executable()
 	if err != nil {
-		return false
+		return installNone
 	}
 	real, err := filepath.EvalSymlinks(self)
 	if err != nil {
+		real = ""
+	}
+	return classifyInstallPath(self, real, os.Getenv("SHLL_HOME"))
+}
+
+// classifyInstallPath determines installKind from the raw executable path,
+// its symlink-resolved target, and the optional SHLL_HOME override.
+func classifyInstallPath(self, real, shllHome string) installKind {
+	selfSlash := filepath.ToSlash(self)
+	realSlash := filepath.ToSlash(real)
+	homeSlash := strings.TrimRight(filepath.ToSlash(shllHome), "/")
+
+	if isShllPath(selfSlash, homeSlash) || isShllPath(realSlash, homeSlash) {
+		return installShll
+	}
+	if strings.Contains(realSlash, "/Cellar/") {
+		return installBrew
+	}
+	return installNone
+}
+
+// isShllPath reports whether a slash-normalized binary path sits inside
+// shll's managed `libexec/` or `bin/` layout.
+func isShllPath(p, shllHome string) bool {
+	if p == "" {
 		return false
 	}
-	return strings.Contains(real, "/Cellar/")
+	if strings.Contains(p, "/shll/libexec/") || strings.Contains(p, "/shll/bin/") {
+		return true
+	}
+	if shllHome != "" {
+		if strings.HasPrefix(p, shllHome+"/libexec/") || strings.HasPrefix(p, shllHome+"/bin/") {
+			return true
+		}
+	}
+	return false
+}
+
+// isBrewInstalled reports whether the running binary resolves under a Homebrew
+// Cellar directory (or WT_TEST_FORCE_BREW=1 is set).
+func isBrewInstalled() bool {
+	return detectInstallKind() == installBrew
 }
 
 // normalizeVersion strips a single leading "v" so we can compare the binary's

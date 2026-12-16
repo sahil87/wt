@@ -10,12 +10,13 @@ wrapper so the "Open here" menu option can actually `cd` your shell.
 curl -fsSL https://shll.ai/install | sh -s -- wt
 ```
 
-Installs wt (plus the shll meta-CLI) via Homebrew, handling tap trust
-automatically. To install the entire [shll toolkit](https://shll.ai) instead,
-drop the `-s -- wt` suffix; if you already have the `shll` meta-CLI,
+Installs wt (plus the shll meta-CLI) directly from GitHub Releases into
+`~/.local/share/shll/`. To install the entire [shll toolkit](https://shll.ai)
+instead, drop the `-s -- wt` suffix; if you already have the `shll` meta-CLI,
 `shll install wt` does the same thing. For the full install story, see
-[https://shll.ai](https://shll.ai). To upgrade later, `wt update` self-updates
-via Homebrew (see the [workflows reference](./workflows.md#wt-update)).
+[https://shll.ai](https://shll.ai). To upgrade later, `wt update` delegates to
+`shll update wt` (with a Homebrew fallback on standalone Homebrew installs; see
+the [workflows reference](./workflows.md#wt-update)).
 
 ## Manual (requires Go and `just`)
 
@@ -28,8 +29,9 @@ just local-install   # builds bin/wt and copies it to ~/.local/bin/wt
 `just local-install` compiles `bin/wt` (stamping the version from
 `git describe --tags --always`) and copies it to `~/.local/bin/wt`. For this to
 put `wt` on your `PATH`, `~/.local/bin` must already be in `PATH`. Binaries
-installed this way are **not** managed by Homebrew, so `wt update` will tell you
-to reinstall via `brew` rather than attempting a self-update.
+installed this way are **not** managed by `shll` or Homebrew, so `wt update`
+will tell you to upgrade it however you installed it (or install via
+[https://hexokit.com](https://hexokit.com)) rather than attempting a self-update.
 
 ## Shell wrapper (enables "Open here")
 

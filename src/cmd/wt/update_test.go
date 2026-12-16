@@ -1,24 +1,26 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 // TestUpdate_NonBrewBranch asserts that `wt update` is registered, accepts no
 // args, and reaches the internal/update.Run code path. We exploit the fact
-// that `go test` binaries do not live under /Cellar/, so the function
-// short-circuits to the "not installed via Homebrew" branch — exercising the
-// cobra plumbing without hitting brew.
+// that `go test` binaries live neither under shll/ nor under /Cellar/, so the
+// function short-circuits to the dev-build guidance branch without hitting
+// shll or brew.
 func TestUpdate_NonBrewBranch(t *testing.T) {
 	repo := createTestRepo(t)
 	r := runWt(t, repo, nil, "update")
 	if r.ExitCode != 0 {
-		t.Fatalf("wt update on non-brew binary failed (exit %d)\nstdout: %s\nstderr: %s",
+		t.Fatalf("wt update on dev binary failed (exit %d)\nstdout: %s\nstderr: %s",
 			r.ExitCode, r.Stdout, r.Stderr)
 	}
-	if !strings.Contains(r.Stdout, "was not installed via Homebrew") {
-		t.Fatalf("expected non-brew hint in stdout, got:\n%s", r.Stdout)
+	if !strings.Contains(r.Stdout, "was not installed via shll or Homebrew") {
+		t.Fatalf("expected dev-build hint in stdout, got:\n%s", r.Stdout)
 	}
 }
 
@@ -49,10 +51,7 @@ func TestUpdate_AppearsInHelp(t *testing.T) {
 
 // TestUpdate_SkipBrewUpdateFlagAccepted asserts that `wt update
 // --skip-brew-update` is parsed and accepted by cobra (no unknown-flag error),
-// reaching the internal/update.Run code path. As with TestUpdate_NonBrewBranch,
-// the `go test` binary does not live under /Cellar/, so Run short-circuits to
-// the "not installed via Homebrew" branch — confirming the parsed flag value is
-// threaded into Run without hitting brew.
+// reaching the internal/update.Run code path.
 func TestUpdate_SkipBrewUpdateFlagAccepted(t *testing.T) {
 	repo := createTestRepo(t)
 	r := runWt(t, repo, nil, "update", "--skip-brew-update")
@@ -60,8 +59,8 @@ func TestUpdate_SkipBrewUpdateFlagAccepted(t *testing.T) {
 		t.Fatalf("wt update --skip-brew-update failed (exit %d)\nstdout: %s\nstderr: %s",
 			r.ExitCode, r.Stdout, r.Stderr)
 	}
-	if !strings.Contains(r.Stdout, "was not installed via Homebrew") {
-		t.Fatalf("expected non-brew hint in stdout (flag accepted, Run reached), got:\n%s", r.Stdout)
+	if !strings.Contains(r.Stdout, "was not installed via shll or Homebrew") {
+		t.Fatalf("expected dev-build hint in stdout (flag accepted, Run reached), got:\n%s", r.Stdout)
 	}
 }
 
@@ -70,9 +69,9 @@ func TestUpdate_SkipBrewUpdateFlagAccepted(t *testing.T) {
 // TestUpdate_HelpContainsBothFlags asserts both flags are registered and
 // visible in `wt update --help`. The literal substring `--skip-brew-update`
 // is a frozen textual contract from the toolkit update standard: shll
-// discovers the flag with a strings.Contains probe on the help text before
-// every toolkit-wide run, so this assertion mirrors that probe exactly.
-// --no-brew-update stays visible as the alias.
+// discovers the flag with a strings.Contains probe on the help text, so this
+// assertion mirrors that probe exactly. --no-brew-update stays visible as the
+// alias.
 func TestUpdate_HelpContainsBothFlags(t *testing.T) {
 	repo := createTestRepo(t)
 	r := runWt(t, repo, nil, "update", "--help")
@@ -89,16 +88,15 @@ func TestUpdate_HelpContainsBothFlags(t *testing.T) {
 }
 
 // TestUpdate_NoBrewUpdateFlagAccepted asserts `wt update --no-brew-update` is
-// parsed and threaded into internal/update.Run (reaching the non-brew
-// short-circuit on the go-test binary, which never lives under /Cellar/).
+// parsed and threaded into internal/update.Run.
 func TestUpdate_NoBrewUpdateFlagAccepted(t *testing.T) {
 	repo := createTestRepo(t)
 	r := runWt(t, repo, nil, "update", "--no-brew-update")
 	if r.ExitCode != 0 {
 		t.Fatalf("wt update --no-brew-update failed (exit %d)\nstderr: %s", r.ExitCode, r.Stderr)
 	}
-	if !strings.Contains(r.Stdout, "was not installed via Homebrew") {
-		t.Fatalf("expected non-brew hint in stdout (flag accepted, Run reached), got:\n%s", r.Stdout)
+	if !strings.Contains(r.Stdout, "was not installed via shll or Homebrew") {
+		t.Fatalf("expected dev-build hint in stdout (flag accepted, Run reached), got:\n%s", r.Stdout)
 	}
 	if strings.Contains(r.Stderr, "deprecated") {
 		t.Fatalf("new --no-brew-update should not emit a deprecation warning, stderr:\n%s", r.Stderr)
@@ -106,10 +104,7 @@ func TestUpdate_NoBrewUpdateFlagAccepted(t *testing.T) {
 }
 
 // TestUpdate_SkipBrewUpdateNoDeprecationWarning asserts the contract flag is
-// accepted WITHOUT any deprecation warning: shll passes --skip-brew-update on
-// every toolkit-wide run, so a per-run stderr warning on the standard's own
-// flag would be noise (the flag was previously MarkDeprecated'd; that is
-// undone by the update standard's frozen-substring contract).
+// accepted WITHOUT any deprecation warning.
 func TestUpdate_SkipBrewUpdateNoDeprecationWarning(t *testing.T) {
 	repo := createTestRepo(t)
 	r := runWt(t, repo, nil, "update", "--skip-brew-update")
@@ -119,4 +114,68 @@ func TestUpdate_SkipBrewUpdateNoDeprecationWarning(t *testing.T) {
 	if strings.Contains(r.Stderr, "deprecated") {
 		t.Fatalf("--skip-brew-update must not emit a deprecation warning (toolkit contract flag), stderr:\n%s", r.Stderr)
 	}
+}
+
+// ---------- shll delegation end-to-end (U3) ----------
+
+// TestUpdate_DelegatesToShllAndPropagatesExitCode verifies end-to-end via the
+// compiled `wt` binary that `wt update` delegates to `shll update wt`, streams
+// stdout/stderr cleanly, and propagates `shll`'s exact exit code without
+// appending a duplicate cobra/main error line.
+func TestUpdate_DelegatesToShllAndPropagatesExitCode(t *testing.T) {
+	repo := createTestRepo(t)
+
+	t.Run("success", func(t *testing.T) {
+		binDir := t.TempDir()
+		fakeShll := filepath.Join(binDir, "shll")
+		script := "#!/bin/sh\nprintf 'delegated: %s\\n' \"$*\"\nexit 0\n"
+		if err := os.WriteFile(fakeShll, []byte(script), 0755); err != nil {
+			t.Fatalf("writing fake shll: %v", err)
+		}
+		r := runWt(t, repo, []string{
+			"WT_TEST_FORCE_SHLL=1",
+			"PATH=" + binDir,
+		}, "update", "--skip-brew-update")
+		if r.ExitCode != 0 {
+			t.Fatalf("expected exit 0, got %d\nstdout: %s\nstderr: %s", r.ExitCode, r.Stdout, r.Stderr)
+		}
+		if got := strings.TrimSpace(r.Stdout); got != "delegated: update wt" {
+			t.Errorf("stdout = %q, want %q", got, "delegated: update wt")
+		}
+		if r.Stderr != "" {
+			t.Errorf("expected empty stderr, got: %q", r.Stderr)
+		}
+	})
+
+	t.Run("non-zero exit code passthrough without duplicate stderr", func(t *testing.T) {
+		binDir := t.TempDir()
+		fakeShll := filepath.Join(binDir, "shll")
+		script := "#!/bin/sh\nprintf 'shll boom\\n' >&2\nexit 3\n"
+		if err := os.WriteFile(fakeShll, []byte(script), 0755); err != nil {
+			t.Fatalf("writing fake shll: %v", err)
+		}
+		r := runWt(t, repo, []string{
+			"WT_TEST_FORCE_SHLL=1",
+			"PATH=" + binDir,
+		}, "update")
+		if r.ExitCode != 3 {
+			t.Fatalf("expected exit 3 (shll passthrough), got %d\nstdout: %s\nstderr: %s", r.ExitCode, r.Stdout, r.Stderr)
+		}
+		if got := strings.TrimSpace(r.Stderr); got != "shll boom" {
+			t.Errorf("stderr = %q, want single line %q (no duplicate wt error)", got, "shll boom")
+		}
+	})
+
+	t.Run("shll missing on PATH prints single diagnostic and exits 1", func(t *testing.T) {
+		r := runWt(t, repo, []string{
+			"WT_TEST_FORCE_SHLL=1",
+			"PATH=" + t.TempDir(),
+		}, "update")
+		if r.ExitCode != 1 {
+			t.Fatalf("expected exit 1, got %d\nstdout: %s\nstderr: %s", r.ExitCode, r.Stdout, r.Stderr)
+		}
+		if got := strings.TrimSpace(r.Stderr); got != "wt update: shll not found on PATH." {
+			t.Errorf("stderr = %q, want single line %q", got, "wt update: shll not found on PATH.")
+		}
+	})
 }

@@ -74,6 +74,7 @@ jobs:
               -o "../dist/${output}/wt" ./cmd/wt
             tar -czf "../dist/${output}.tar.gz" -C "../dist/${output}" wt
           done
+          (cd ../dist && LC_ALL=C sha256sum wt-*.tar.gz > checksums.txt)
 
       - name: Determine release notes base tag
         id: release-base
@@ -103,7 +104,9 @@ jobs:
         uses: softprops/action-gh-release@153bb8e04406b158c6c84fc1615b65b24149a1fe # v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          files: dist/*.tar.gz
+          files: |
+            dist/*.tar.gz
+            dist/checksums.txt
           generate_release_notes: true
           previous_tag: ${{ steps.release-base.outputs.base_tag }}
 
