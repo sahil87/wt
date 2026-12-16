@@ -9,7 +9,7 @@ progress:
     apply: done
     review: done
     hydrate: done
-    ship: active
+    ship: done
     review-pr: pending
 plan:
     generated: true
@@ -33,14 +33,15 @@ stage_metrics:
     apply: {started_at: "2026-12-16T17:42:38Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-16T17:43:51Z", first_started_at: "2026-12-16T17:23:28Z", active_s: 707}
     review: {started_at: "2026-12-16T17:43:51Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-16T17:45:32Z", first_started_at: "2026-12-16T17:34:02Z", active_s: 617}
     hydrate: {started_at: "2026-12-16T17:45:32Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-16T17:47:04Z", first_started_at: "2026-12-16T17:45:32Z", active_s: 92}
-    ship: {started_at: "2026-12-16T17:47:04Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-16T17:47:04Z"}
-prs: []
+    ship: {started_at: "2026-12-16T17:47:04Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-16T17:48:13Z", first_started_at: "2026-12-16T17:47:04Z", active_s: 69}
+prs:
+    - https://github.com/sahil87/wt/pull/78
 change_type_source: explicit
 base_branch: main
 true_impact:
-    added: 1798
-    deleted: 183
-    net: 1615
+    added: 1921
+    deleted: 200
+    net: 1721
     excluding:
         added: 1318
         deleted: 183
@@ -49,9 +50,9 @@ true_impact:
         added: 648
         deleted: 12
         net: 636
-    computed_at: "2026-12-16T17:47:04Z"
-    computed_at_stage: hydrate
+    computed_at: "2026-12-16T17:48:13Z"
+    computed_at_stage: ship
 summary: Add hidden wt serve --stdio NDJSON v1 worker, newRootCmd() factory, and *wt.ExitCodeError subcommand return path
 # base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
 # true_impact: lazily created on first stage-finish that computes it (no placeholder here).
-last_updated: 2026-12-16T17:47:04Z
+last_updated: 2026-12-16T17:48:13Z
