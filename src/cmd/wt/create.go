@@ -757,14 +757,12 @@ branch argument, --checkout, --reuse, --base, or --pr.`,
 				// Best-effort restore: a panic/early-return safety net. The
 				// single explicit reclaim below (run unconditionally after the
 				// init call, before the banner / open-anyway prompt / Open menu)
-				// is the load-bearing one — every init-failure path either
-				// os.Exits (non-interactive) or falls through to Open, and
-				// os.Exit skips deferred funcs, so this defer only actually
-				// fires on a non-os.Exit return or a panic in this block. (The
-				// pre-init SIGINT handler's exit-130 path runs before this defer
-				// is installed and before any foreground was captured, so it has
-				// nothing to reclaim.) It never blocks rollback or changes exit
-				// codes.
+				// is the load-bearing one so TTY writes after init cannot
+				// SIGTTOU; this defer also fires on any error return or panic in
+				// this block. (The pre-init SIGINT handler's exit-130 path runs
+				// before this defer is installed and before any foreground was
+				// captured, so it has nothing to reclaim.) It never blocks
+				// rollback or changes exit codes.
 				if reclaimTTY {
 					defer reclaimTerminalForeground(ttyFd, wtPgid)
 				}

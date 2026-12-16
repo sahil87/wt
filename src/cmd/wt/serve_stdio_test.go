@@ -31,18 +31,7 @@ func startServeWorker(tb testing.TB, dir string, extraEnv []string) *serveWorker
 
 	cmd := exec.Command(wtBinary, "serve", "--stdio")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
-		"NO_COLOR=1",
-		"WORKTREE_INIT_SCRIPT=__wt_test_noinit__ noop",
-		"WT_TEST_NO_LAUNCH=1",
-		"TMUX=",
-		"BYOBU_BACKEND=",
-		"BYOBU_TTY=",
-		"BYOBU_SESSION=",
-		"BYOBU_CONFIG_DIR=",
-		"TERM_PROGRAM=",
-	)
-	cmd.Env = append(cmd.Env, extraEnv...)
+	cmd.Env = isolatedTestEnv(extraEnv)
 
 	inPipe, err := cmd.StdinPipe()
 	if err != nil {
@@ -358,7 +347,7 @@ func runInProcessServe(t *testing.T, input string, buildRoot func() *cobra.Comma
 
 func TestServeStdio_LargePayloadAndStdin(t *testing.T) {
 	stdinPayload := bytes.Repeat([]byte("A\x00\xffZ"), 40*1024) // 160 KiB binary payload
-	stderrPayload := bytes.Repeat([]byte("E"), 96*1024)          // 96 KiB (> 64 KiB pipe buffer)
+	stderrPayload := bytes.Repeat([]byte("E"), 96*1024)         // 96 KiB (> 64 KiB pipe buffer)
 
 	buildRoot := func() *cobra.Command {
 		root := &cobra.Command{Use: "wt", SilenceUsage: true, SilenceErrors: true}
@@ -480,6 +469,21 @@ func TestServeStdio_TimeoutContext(t *testing.T) {
 		t.Fatalf("got id=%d exit=%d, want id=9 exit=1", resp.ID, resp.ExitCode)
 	}
 	assertContains(t, string(resp.Stderr), "context deadline exceeded")
+}
+
+func TestMapRootError_NonSilentExitCodeError(t *testing.T) {
+	var buf bytes.Buffer
+	code := mapRootError(&wt.ExitCodeError{
+		Code:   wt.ExitInvalidArgs,
+		Err:    errors.New("bad usage"),
+		Silent: false,
+	}, &buf)
+	if code != wt.ExitInvalidArgs {
+		t.Fatalf("code = %d, want %d", code, wt.ExitInvalidArgs)
+	}
+	if got := buf.String(); got != "bad usage\n" {
+		t.Errorf("errOut = %q, want %q", got, "bad usage\n")
+	}
 }
 
 func TestReadBoundedLine_OversizedLineStaysFramed(t *testing.T) {

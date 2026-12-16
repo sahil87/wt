@@ -147,11 +147,12 @@ func runWt(t *testing.T, dir string, env []string, args ...string) wtResult {
 //
 // This is the single core runner: runWt delegates here with empty stdin, so
 // the host-isolation env list below exists exactly once.
-func runWtStdin(t *testing.T, dir string, env []string, stdin string, args ...string) wtResult {
-	t.Helper()
-	cmd := exec.Command(wtBinary, args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+// isolatedTestEnv builds the child-process environment shared by runWtStdin and
+// startServeWorker so tests never leak host side effects (GUI launches, tmux /
+// byobu windows, default fab sync init) while letting callers override entries
+// via extraEnv (last-wins).
+func isolatedTestEnv(extraEnv []string) []string {
+	env := append(os.Environ(),
 		// Always set NO_COLOR to simplify output matching
 		"NO_COLOR=1",
 		// Set WORKTREE_INIT_SCRIPT to a nonexistent command so init is
@@ -180,8 +181,14 @@ func runWtStdin(t *testing.T, dir string, env []string, stdin string, args ...st
 		"BYOBU_CONFIG_DIR=",
 		"TERM_PROGRAM=",
 	)
-	// Append test-provided env vars last so they can override defaults above
-	cmd.Env = append(cmd.Env, env...)
+	return append(env, extraEnv...)
+}
+
+func runWtStdin(t *testing.T, dir string, env []string, stdin string, args ...string) wtResult {
+	t.Helper()
+	cmd := exec.Command(wtBinary, args...)
+	cmd.Dir = dir
+	cmd.Env = isolatedTestEnv(env)
 	cmd.Stdin = strings.NewReader(stdin)
 
 	var stdout, stderr strings.Builder

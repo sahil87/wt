@@ -118,39 +118,43 @@ If a panic occurs during request execution inside `wt serve --stdio`, the worker
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `newRootCmd()` constructs a fresh root Cobra tree per call with all subcommands registered and `mapRootError()` maps `nil`, `*wt.ExitCodeError`, and generic errors consistently
-- [ ] A-002 R2: `ExitCodeError`, `NewExitError`, and `ReturnError` exist in `src/internal/worktree/errors.go`; `wt.Exit`, `wt.ExitWithError`, `wt.ExitNow`, and `wt.BeforeExit` remain intact; all 8 subcommand files in `src/cmd/wt/` return `*wt.ExitCodeError` with zero `wt.Exit`/`wt.ExitWithError` calls remaining
-- [ ] A-003 R3: `create.go` and `delete.go` stop and close their `signal.Notify` channels on `RunE` exit without changing SIGINT/SIGTERM `wt.ExitNow(130)` behavior
-- [ ] A-004 R4: `wt serve --stdio` is hidden from `wt -h` and `wt help-dump`, rejects missing `--stdio` with exit code `2`, isolates `os.Stdout`, emits banner `{"protocol":1,"tool":"wt","version":...}` on line 1, and reads lines bounded at 16 MiB
-- [ ] A-005 R5: Sequential requests execute with pipe stdio capture (16 MiB cap, deadlock-free), `dir` chdir + restore, `env_unset` + restore, `timeout_ms` context, fresh `newRootCmd()` with explicit `SetArgs`, recursive `serve` guard (`exit_code: 2`), and base64 stdout/stderr responses
-- [ ] A-006 R6: Panic inside request execution flushes an `exit_code: 1` response with panic diagnostic and exits the worker with code `1` (without bare `os.Exit`); stdin EOF exits cleanly with code `0`
-- [ ] A-007 R7: `notUse` in `src/cmd/wt/telemetry.go` skips `serve`, and `TestBinary_LinksNoNetworkCode` + `TestExit_NoBareOsExit` pass
+- [x] A-001 R1: `newRootCmd()` constructs a fresh root Cobra tree per call with all subcommands registered and `mapRootError()` maps `nil`, `*wt.ExitCodeError`, and generic errors consistently
+- [x] A-002 R2: `ExitCodeError`, `NewExitError`, and `ReturnError` exist in `src/internal/worktree/errors.go`; `wt.Exit`, `wt.ExitWithError`, `wt.ExitNow`, and `wt.BeforeExit` remain intact; all 8 subcommand files in `src/cmd/wt/` return `*wt.ExitCodeError` with zero `wt.Exit`/`wt.ExitWithError` calls remaining
+- [x] A-003 R3: `create.go` and `delete.go` stop and close their `signal.Notify` channels on `RunE` exit without changing SIGINT/SIGTERM `wt.ExitNow(130)` behavior
+- [x] A-004 R4: `wt serve --stdio` is hidden from `wt -h` and `wt help-dump`, rejects missing `--stdio` with exit code `2`, isolates `os.Stdout`, emits banner `{"protocol":1,"tool":"wt","version":...}` on line 1, and reads lines bounded at 16 MiB
+- [x] A-005 R5: Sequential requests execute with pipe stdio capture (16 MiB cap, deadlock-free), `dir` chdir + restore, `env_unset` + restore, `timeout_ms` context, fresh `newRootCmd()` with explicit `SetArgs`, recursive `serve` guard (`exit_code: 2`), and base64 stdout/stderr responses
+- [x] A-006 R6: Panic inside request execution flushes an `exit_code: 1` response with panic diagnostic and exits the worker with code `1` (without bare `os.Exit`); stdin EOF exits cleanly with code `0`
+- [x] A-007 R7: `notUse` in `src/cmd/wt/telemetry.go` skips `serve`, and `TestBinary_LinksNoNetworkCode` + `TestExit_NoBareOsExit` pass
 
 ### Behavioral Correctness
 
-- [ ] A-008 R2: All existing CLI subcommand unit and integration tests (`create`, `delete`, `go`, `init`, `list`, `open`, `shell-init`, `skill`, `update`, `help-dump`, `telemetry`, `version`) pass unchanged under `go test -race ./...`
+- [x] A-008 R2: All existing CLI subcommand unit and integration tests (`create`, `delete`, `go`, `init`, `list`, `open`, `shell-init`, `skill`, `update`, `help-dump`, `telemetry`, `version`) pass unchanged under `go test -race ./...`
 
 ### Scenario Coverage
 
-- [ ] A-009 R4: `src/cmd/wt/serve_stdio_test.go` verifies banner, missing `--stdio` exit `2`, hidden from `-h` and `help-dump`, and EOF exit `0`
-- [ ] A-010 R5: `src/cmd/wt/serve_stdio_test.go` verifies `--version`, `open --list --json`, `list --json` with `dir` switching, unknown flags, `shell-init` exit `2`, non-repo `list` exit `3`, recursive `serve` exit `2`, `env_unset` + restore, empty `args`, >128 KiB payload, and steady-state latency benchmark
-- [ ] A-011 R6: `src/cmd/wt/serve_stdio_test.go` verifies panic containment response and exit code `1`
+- [x] A-009 R4: `src/cmd/wt/serve_stdio_test.go` verifies banner, missing `--stdio` exit `2`, hidden from `-h` and `help-dump`, and EOF exit `0`
+- [x] A-010 R5: `src/cmd/wt/serve_stdio_test.go` verifies `--version`, `open --list --json`, `list --json` with `dir` switching, unknown flags, `shell-init` exit `2`, non-repo `list` exit `3`, recursive `serve` exit `2`, `env_unset` + restore, empty `args`, >128 KiB payload, and steady-state latency benchmark
+- [x] A-011 R6: `src/cmd/wt/serve_stdio_test.go` verifies panic containment response and exit code `1`
 
 ### Edge Cases & Error Handling
 
-- [ ] A-012 R5: Invalid `dir` returns `exit_code: 1` with error message on stderr while keeping worker alive; malformed JSON request or >16 MiB line is handled cleanly without crashing or OOMing; cwd is always restored even when a subcommand calls `os.Chdir`
+- [x] A-012 R5: Invalid `dir` returns `exit_code: 1` with error message on stderr while keeping worker alive; malformed JSON request or >16 MiB line is handled cleanly without crashing or OOMing; cwd is always restored even when a subcommand calls `os.Chdir`
 
 ### Code Quality
 
-- [ ] A-013 Pattern consistency: New code follows existing `src/cmd/wt/` and `src/internal/worktree/` naming, error-handling, and test-helper conventions
-- [ ] A-014 No unnecessary duplication: Shared error mapping (`mapRootError`) and `newRootCmd()` are reused by both `execute()` and `serve_stdio.go`
-- [ ] A-015 Focused functions & named constants: `serve_stdio.go` decomposes framing, stdio capture, request execution, and banner/response encoding into focused functions with named constants (no god functions >50 lines without clear reason, no magic numbers)
+- [x] A-013 Pattern consistency: New code follows existing `src/cmd/wt/` and `src/internal/worktree/` naming, error-handling, and test-helper conventions
+- [x] A-014 No unnecessary duplication: Shared error mapping (`mapRootError`) and `newRootCmd()` are reused by both `execute()` and `serve_stdio.go`
+- [x] A-015 Focused functions & named constants: `serve_stdio.go` decomposes framing, stdio capture, request execution, and banner/response encoding into focused functions with named constants (no god functions >50 lines without clear reason, no magic numbers)
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+- `src/internal/worktree/errors.go:157-182` (`ExitWithError`, `Exit`, `BeforeExit`) and `src/cmd/wt/telemetry.go:47` (`wt.BeforeExit(ping.Wait)`) — zero non-test subcommand callers remain after migrating `src/cmd/wt/` to `*wt.ExitCodeError` returns (kept intentionally per R2 for existing tests `TestExit_BeforeExitHook` and `TestWithPing_WaitsOnExitPaths`; candidate for follow-up cleanup if those tests are retired).
 
 ## Assumptions
 
