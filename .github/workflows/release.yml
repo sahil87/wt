@@ -109,35 +109,3 @@ jobs:
             dist/checksums.txt
           generate_release_notes: true
           previous_tag: ${{ steps.release-base.outputs.base_tag }}
-
-      - name: Update Homebrew tap
-        env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: |
-          version="${{ steps.version.outputs.version }}"
-
-          sha_darwin_arm64=$(sha256sum dist/wt-darwin-arm64.tar.gz | cut -d' ' -f1)
-          sha_darwin_amd64=$(sha256sum dist/wt-darwin-amd64.tar.gz | cut -d' ' -f1)
-          sha_linux_arm64=$(sha256sum dist/wt-linux-arm64.tar.gz | cut -d' ' -f1)
-          sha_linux_amd64=$(sha256sum dist/wt-linux-amd64.tar.gz | cut -d' ' -f1)
-
-          git clone "https://x-access-token:${TAP_TOKEN}@github.com/sahil87/homebrew-tap.git" /tmp/homebrew-tap
-
-          sed \
-            -e "s/VERSION_PLACEHOLDER/${version}/" \
-            -e "s/SHA_DARWIN_ARM64/${sha_darwin_arm64}/" \
-            -e "s/SHA_DARWIN_AMD64/${sha_darwin_amd64}/" \
-            -e "s/SHA_LINUX_ARM64/${sha_linux_arm64}/" \
-            -e "s/SHA_LINUX_AMD64/${sha_linux_amd64}/" \
-            .github/formula-template.rb > /tmp/homebrew-tap/Formula/wt.rb
-
-          cd /tmp/homebrew-tap
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Formula/wt.rb
-          git commit -m "wt v${version}"
-          # The tap's main may have advanced since the clone (concurrent writers).
-          # Rebase onto the current remote tip before pushing to avoid a
-          # non-fast-forward rejection.
-          git pull --rebase --autostash
-          git push

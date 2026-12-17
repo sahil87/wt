@@ -16,7 +16,7 @@ workflow where each branch (or each AI session) gets its own checkout.
 curl -fsSL https://shll.ai/install | sh -s -- wt
 ```
 
-Installs wt (plus the shll meta-CLI) via Homebrew, handling tap trust automatically. To install the entire shll toolkit instead:
+Installs wt (plus the shll meta-CLI) directly from GitHub Releases into `~/.local/share/shll/`. To install the entire shll toolkit instead:
 
 ```sh
 curl -fsSL https://shll.ai/install | sh
