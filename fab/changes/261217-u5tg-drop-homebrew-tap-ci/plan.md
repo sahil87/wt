@@ -69,28 +69,28 @@
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `.github/workflows/release.yml` contains no `Update Homebrew tap` step and no reference to `HOMEBREW_TAP_TOKEN`, `homebrew-tap`, or `formula-template.rb`, while preserving cross-compilation for all 4 platforms, `dist/checksums.txt` generation, and `softprops/action-gh-release` upload of `dist/*.tar.gz` and `dist/checksums.txt`
-- [ ] A-002 R2: `.github/formula-template.rb` is deleted from the repository
-- [ ] A-003 R3: `scripts/release.sh` and `justfile` no longer mention updating the Homebrew tap
-- [ ] A-004 R4: `README.md` line 18 describes direct installation from GitHub Releases into `~/.local/share/shll/` (conformant with `install-composition` Policy B), and `docs/specs/build-and-release.md` + `docs/specs/index.md` describe GitHub-Release-only publishing with `checksums.txt` and no Homebrew tap CI step or `HOMEBREW_TAP_TOKEN` pre-release setup
+- [x] A-001 R1: `.github/workflows/release.yml` contains no `Update Homebrew tap` step and no reference to `HOMEBREW_TAP_TOKEN`, `homebrew-tap`, or `formula-template.rb`, while preserving cross-compilation for all 4 platforms, `dist/checksums.txt` generation, and `softprops/action-gh-release` upload of `dist/*.tar.gz` and `dist/checksums.txt`
+- [x] A-002 R2: `.github/formula-template.rb` is deleted from the repository
+- [x] A-003 R3: `scripts/release.sh` and `justfile` no longer mention updating the Homebrew tap
+- [x] A-004 R4: `README.md` line 18 describes direct installation from GitHub Releases into `~/.local/share/shll/` (conformant with `install-composition` Policy B), and `docs/specs/build-and-release.md` + `docs/specs/index.md` describe GitHub-Release-only publishing with `checksums.txt` and no Homebrew tap CI step or `HOMEBREW_TAP_TOKEN` pre-release setup
 
 ### Behavioral Correctness
 
-- [ ] A-005 R1: `.github/workflows/release.yml` parses as valid YAML and retains `steps.version.outputs.tag`, `Cross-compile` (`wt-{os}-{arch}.tar.gz` + `checksums.txt`), `Determine release notes base tag`, and `Create GitHub Release`
-- [ ] A-006 R2: `just test` (`cd src && go test ./...`, with `WT_WRAPPER` unset if inherited from the host shell) passes with zero failures, and `src/cmd/wt/update.go` + `src/internal/update/update.go` remain untouched
+- [x] A-005 R1: `.github/workflows/release.yml` parses as valid YAML and retains `steps.version.outputs.tag`, `Cross-compile` (`wt-{os}-{arch}.tar.gz` + `checksums.txt`), `Determine release notes base tag`, and `Create GitHub Release`
+- [x] A-006 R2: `just test` (`cd src && go test ./...`, with `WT_WRAPPER` unset if inherited from the host shell) passes with zero failures, and `src/cmd/wt/update.go` + `src/internal/update/update.go` remain untouched
 
 ### Removal Verification
 
-- [ ] A-007 R1: Searching active files (excluding `fab/changes/`, `fab/plans/`, and `docs/memory/` which is updated during hydrate) finds zero references to `HOMEBREW_TAP_TOKEN`, `formula-template.rb`, or `Formula/wt.rb`
+- [x] A-007 R1: Searching active files (excluding `fab/changes/`, `fab/plans/`, and `docs/memory/` which is updated during hydrate) finds zero references to `HOMEBREW_TAP_TOKEN`, `formula-template.rb`, or `Formula/wt.rb`
 
 ### Scenario Coverage
 
-- [ ] A-008 R3: `scripts/release.sh --help` exits 0 and `scripts/release.sh` passes `bash -n` syntax check
+- [x] A-008 R3: `scripts/release.sh --help` exits 0 and `scripts/release.sh` passes `bash -n` syntax check
 
 ### Code Quality
 
-- [ ] A-009 Pattern consistency: Edits match existing prose, shell comment, YAML indentation, and Markdown formatting across touched files
-- [ ] A-010 No unnecessary duplication: Changes reuse existing conventions (`docs/site/install.md` wording for `README.md`) with minimal, focused diffs
+- [x] A-009 Pattern consistency: Edits match existing prose, shell comment, YAML indentation, and Markdown formatting across touched files
+- [x] A-010 No unnecessary duplication: Changes reuse existing conventions (`docs/site/install.md` wording for `README.md`) with minimal, focused diffs
 
 ## Notes
 
