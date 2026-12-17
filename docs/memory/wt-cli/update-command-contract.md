@@ -79,7 +79,7 @@ When `detectInstallKind() == installBrew` and `shll` is absent from `PATH`, `run
 ### Release packaging — `checksums.txt`
 
 - `.github/workflows/release.yml` generates `dist/checksums.txt` immediately after cross-compiling the four `wt-{os}-{arch}.tar.gz` archives via `(cd ../dist && LC_ALL=C sha256sum wt-*.tar.gz > checksums.txt)` and attaches both `dist/*.tar.gz` and `dist/checksums.txt` in `softprops/action-gh-release`.
-- The Homebrew tap update step (`Formula/wt.rb`) remains active for transition compatibility.
+- Release CI publishes exclusively to GitHub Releases; `.github/workflows/release.yml` pushes no Homebrew tap formula (`sahil87/homebrew-tap` is a frozen read-only migration bridge).
 
 ## Internal API
 
