@@ -21,7 +21,7 @@ the [workflows reference](./workflows.md#wt-update)).
 ## Manual (requires Go and `just`)
 
 ```bash
-git clone https://github.com/sahil87/wt
+git clone https://github.com/shllai/wt
 cd wt
 just local-install   # builds bin/wt and copies it to ~/.local/bin/wt
 ```
@@ -31,7 +31,7 @@ just local-install   # builds bin/wt and copies it to ~/.local/bin/wt
 put `wt` on your `PATH`, `~/.local/bin` must already be in `PATH`. Binaries
 installed this way are **not** managed by `shll` or Homebrew, so `wt update`
 will tell you to upgrade it however you installed it (or install via
-[https://hexokit.com](https://hexokit.com)) rather than attempting a self-update.
+[https://shll.ai/install](https://shll.ai/install)) rather than attempting a self-update.
 
 ## Shell wrapper (enables "Open here")
 
@@ -53,16 +53,16 @@ printing a `cd -- '<path>'` line you can copy. See the
 ## Already use other shll tools?
 
 If you have other tools from the toolkit installed,
-[`shll shell-install`](https://github.com/sahil87/shll#shll-shell-install--wire-the-rc-file-recommended)
+[`shll shell-install`](https://github.com/shllai/shll-cli#shll-shell-install--wire-the-rc-file-recommended)
 wires up all of their shell integrations and autocompletions at once — including
 the `wt` wrapper above — so you don't have to add each `eval` line by hand.
 
 ## Where wt came from
 
 `wt` was originally extracted from
-[fab-kit](https://github.com/sahil87/fab-kit), which bundled the worktree helper
+[fab-kit](https://github.com/shllai/fab-kit), which bundled the worktree helper
 alongside its other binaries. It now lives in its own repo
-([`sahil87/wt`](https://github.com/sahil87/wt)) and is released independently;
+([`shllai/wt`](https://github.com/shllai/wt)) and is released independently;
 the fab-kit repo continues to bundle a copy during the transition.
 
 ## Next steps

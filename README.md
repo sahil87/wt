@@ -2,7 +2,7 @@
 
 > Part of [HexoKit](https://hexokit.com) — see all projects there.
 
-[![Latest release](https://img.shields.io/github/v/release/sahil87/wt)](https://github.com/sahil87/wt/releases) [![Downloads](https://img.shields.io/github/downloads/sahil87/wt/total)](https://github.com/sahil87/wt/releases) [![Stars](https://img.shields.io/github/stars/sahil87/wt?style=social)](https://github.com/sahil87/wt/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/shllai/wt)](https://github.com/shllai/wt/releases) [![Downloads](https://img.shields.io/github/downloads/shllai/wt/total)](https://github.com/shllai/wt/releases) [![Stars](https://img.shields.io/github/stars/shllai/wt?style=social)](https://github.com/shllai/wt/stargazers)
 
 A small CLI that wraps `git worktree` with opinionated defaults: worktrees
 are created as siblings of the main repo (`<repo>.worktrees/<name>/`), names
@@ -34,7 +34,7 @@ curl -fsSL https://shll.ai/install | sh
 Manual (requires Go and `just`):
 
 ```bash
-git clone https://github.com/sahil87/wt
+git clone https://github.com/shllai/wt
 cd wt
 just local-install   # builds bin/wt and copies to ~/.local/bin/wt
 ```
@@ -47,7 +47,7 @@ eval "$(wt shell-init zsh)"     # in ~/.zshrc
 eval "$(wt shell-init bash)"    # in ~/.bashrc
 ```
 
-> 💡 Have other shll tools? [`shll shell-install`](https://github.com/sahil87/shll#shll-shell-install--wire-the-rc-file-recommended) handles all of their shell integrations and autocompletions at once.
+> 💡 Have other shll tools? [`shll shell-install`](https://github.com/shllai/shll-cli#shll-shell-install--wire-the-rc-file-recommended) handles all of their shell integrations and autocompletions at once.
 
 For the full install guide — every path, the shell wrapper, and cross-tool setup — see the [install guide](docs/site/install.md).
 
@@ -187,4 +187,4 @@ Turn it off with `shll telemetry disable`, or set `DO_NOT_TRACK=1`.
 
 The numbers are public at [telemetry.hexokit.com](https://telemetry.hexokit.com),
 and every field a ping carries is in the
-[telemetry contract](https://github.com/sahil87/shll/blob/main/src/telemetry/contract-v1.md).
+[telemetry contract](https://github.com/shllai/shll-cli/blob/main/src/telemetry/contract-v1.md).

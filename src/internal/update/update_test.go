@@ -117,7 +117,7 @@ func TestRunNonBrewInstall(t *testing.T) {
 	out := stdout.String()
 	for _, want := range []string{
 		"v0.0.3 was not installed via shll or Homebrew",
-		"https://hexokit.com",
+		"https://shll.ai/install",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected stdout to contain %q, got:\n%s", want, out)
