@@ -132,7 +132,7 @@ falls back to `brew update`, `brew info`, and `brew upgrade sahil87/tap/wt`.
 
 If `wt` was installed via `just local-install` (in `~/.local/bin`) rather than
 `shll` or Homebrew, `wt update` reports that and points to
-[https://hexokit.com](https://hexokit.com) instead of attempting a self-update.
+[https://shll.ai/install](https://shll.ai/install) instead of attempting a self-update.
 
 ## `wt create --base` — branch start-point
 
@@ -250,5 +250,5 @@ but for a worktree created on an existing branch they differ freely.
 
 ## See also
 
-- [Install guide](./install.md) — Homebrew, manual install, and the shell wrapper.
-- [Releases](https://github.com/sahil87/wt/releases) — download a packaged binary directly.
+- [Install guide](./install.md) — shll.ai install, manual install, and the shell wrapper.
+- [Releases](https://github.com/shllai/wt/releases) — download a packaged binary directly.

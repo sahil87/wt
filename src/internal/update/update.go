@@ -27,7 +27,7 @@ const (
 	shllToolName = "wt"
 	// toolkitURL is the centralized install pointer (Policy B of the toolkit
 	// install-composition standard).
-	toolkitURL = "https://hexokit.com"
+	toolkitURL = "https://shll.ai/install"
 	// brewFormula is the fully-qualified tap formula used in the standalone
 	// Homebrew fallback. The fully-qualified form disambiguates against any
 	// same-named formula or cask in Homebrew core.

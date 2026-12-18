@@ -54,7 +54,7 @@ One line per subcommand (run `wt <cmd> --help` for flags):
 - `init` — run the worktree init script for the current worktree/main repo.
 - `shell-init <shell>` — print the shell wrapper function (`zsh` or `bash`) for
   `eval` in your profile; a missing/unsupported shell is a usage error (exit 2).
-- `update` — self-update the binary via Homebrew.
+- `update` — self-update the binary (delegates to `shll update wt`).
 
 ## Composition patterns
 
