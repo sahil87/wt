@@ -57,7 +57,7 @@ This file documents the contract that `wt update` honors. Changes touching `src/
 - For `installNone`, `update.Run` writes:
   ```
   wt <version> was not installed via shll or Homebrew.
-  Upgrade it however you installed it, or install the toolkit via https://hexokit.com
+  Upgrade it however you installed it, or install the toolkit via https://shll.ai/install
   ```
   to `out` and returns `nil` (exit `0`) without invoking `shll` or `brew` — carrying no per-formula `brew install` line (conforming to `install-composition` Policy B).
 
