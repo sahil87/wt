@@ -80,31 +80,31 @@
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `src/internal/update/update.go` defines `toolkitURL = "https://shll.ai/install"` and preserves `brewFormula = "sahil87/tap/wt"`
-- [ ] A-002 R2: `README.md` contains zero `sahil87` links, points badges and clone URL to `shllai/wt`, points `shll shell-install` and `contract-v1.md` to `shllai/shll-cli`, and keeps line 3 verbatim (`> Part of [HexoKit](https://hexokit.com) — see all projects there.`)
-- [ ] A-003 R3: `docs/site/install.md` and `docs/site/workflows.md` use `shllai/*` links (`shll-cli` for `shll`, `fab-kit` for `fab-kit`, `wt` for `wt`), point dev-build guidance to `https://shll.ai/install`, remove `"Homebrew"` from `workflows.md:253`, and preserve the legacy `brew upgrade sahil87/tap/wt` fallback line
-- [ ] A-004 R4: `docs/site/skill.md` and `src/cmd/wt/skill.md` are byte-identical, within ≤150 lines, and describe `update` as delegating to `shll update wt` with no `"via Homebrew"` prose
-- [ ] A-005 R5: `fab/project/constitution.md:38` references `shllai/shll-cli`, while `src/go.mod`, `src/go.sum`, Go `github.com/sahil87/*` imports, `fab/project/constitution.md:8,34`, and `fab/project/context.md:11` remain unchanged
+- [x] A-001 R1: `src/internal/update/update.go` defines `toolkitURL = "https://shll.ai/install"` and preserves `brewFormula = "sahil87/tap/wt"`
+- [x] A-002 R2: `README.md` contains zero `sahil87` links, points badges and clone URL to `shllai/wt`, points `shll shell-install` and `contract-v1.md` to `shllai/shll-cli`, and keeps line 3 verbatim (`> Part of [HexoKit](https://hexokit.com) — see all projects there.`)
+- [x] A-003 R3: `docs/site/install.md` and `docs/site/workflows.md` use `shllai/*` links (`shll-cli` for `shll`, `fab-kit` for `fab-kit`, `wt` for `wt`), point dev-build guidance to `https://shll.ai/install`, remove `"Homebrew"` from `workflows.md:253`, and preserve the legacy `brew upgrade sahil87/tap/wt` fallback line
+- [x] A-004 R4: `docs/site/skill.md` and `src/cmd/wt/skill.md` are byte-identical, within ≤150 lines, and describe `update` as delegating to `shll update wt` with no `"via Homebrew"` prose
+- [x] A-005 R5: `fab/project/constitution.md:38` references `shllai/shll-cli`, while `src/go.mod`, `src/go.sum`, Go `github.com/sahil87/*` imports, `fab/project/constitution.md:8,34`, and `fab/project/context.md:11` remain unchanged
 
 ### Behavioral Correctness
 
-- [ ] A-006 R1: `TestRunNonBrewInstall` in `src/internal/update/update_test.go` asserts `"https://shll.ai/install"` and passes along with all other tests in `cd src && go test ./...`
-- [ ] A-007 R4: `TestSkill_EmbedMatchesCanonical`, `TestSkill_LineBudget`, and `TestSkill_CommandContract` pass under `cd src && go test ./...`
+- [x] A-006 R1: `TestRunNonBrewInstall` in `src/internal/update/update_test.go` asserts `"https://shll.ai/install"` and passes along with all other tests in `cd src && go test ./...`
+- [x] A-007 R4: `TestSkill_EmbedMatchesCanonical`, `TestSkill_LineBudget`, and `TestSkill_CommandContract` pass under `cd src && go test ./...`
 
 ### Scenario Coverage
 
-- [ ] A-008 R1: Non-managed (`installNone`) `wt update` output points to `https://shll.ai/install` and never mentions `https://hexokit.com` or `brew install sahil87/tap/wt`
-- [ ] A-009 R2: `README.md` and `docs/site/` conform to `shll standards` (`readme-extraction`, `skill`, `update`, `install-composition`)
+- [x] A-008 R1: Non-managed (`installNone`) `wt update` output points to `https://shll.ai/install` and never mentions `https://hexokit.com` or `brew install sahil87/tap/wt`
+- [x] A-009 R2: `README.md` and `docs/site/` conform to `shll standards` (`readme-extraction`, `skill`, `update`, `install-composition`)
 
 ### Edge Cases & Error Handling
 
-- [ ] A-010 R1: Standalone `/Cellar/` Homebrew fallback (`TestRunSkipBrewUpdate`, `TestRunBrewMigratesWhenShllPresent`, `TestNewBoundedBrewCmd_GracefulSIGTERM`) remains intact and passes
+- [x] A-010 R1: Standalone `/Cellar/` Homebrew fallback (`TestRunSkipBrewUpdate`, `TestRunBrewMigratesWhenShllPresent`, `TestNewBoundedBrewCmd_GracefulSIGTERM`) remains intact and passes
 
 ### Code Quality
 
-- [ ] A-011 Pattern consistency: Edits follow existing naming, formatting, and test patterns in `src/internal/update/` and `docs/site/`
-- [ ] A-012 No unnecessary duplication: Embedded `src/cmd/wt/skill.md` is synced via `./scripts/sync-skill.sh` rather than hand-duplicated
-- [ ] A-013 Named constants (code-quality.md): `toolkitURL` remains a named package constant in `src/internal/update/update.go` with no inline magic URL literals
+- [x] A-011 Pattern consistency: Edits follow existing naming, formatting, and test patterns in `src/internal/update/` and `docs/site/`
+- [x] A-012 No unnecessary duplication: Embedded `src/cmd/wt/skill.md` is synced via `./scripts/sync-skill.sh` rather than hand-duplicated
+- [x] A-013 Named constants (code-quality.md): `toolkitURL` remains a named package constant in `src/internal/update/update.go` with no inline magic URL literals
 
 ## Notes
 
